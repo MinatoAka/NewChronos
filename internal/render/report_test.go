@@ -1,0 +1,134 @@
+package render
+
+import (
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/MinatoAka/NewChronos/internal/market"
+	"github.com/MinatoAka/NewChronos/internal/report"
+)
+
+var fixed = time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
+
+func dummy(t *testing.T) report.Report {
+	t.Helper()
+	sym, err := market.Parse("BTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return report.Dummy(sym, fixed)
+}
+
+func TestLinesFitWidth(t *testing.T) {
+	rep := dummy(t)
+	for _, w := range []int{24, 32, 40, 48, 60, 80, 100, 120} {
+		for _, ascii := range []bool{false, true} {
+			for _, ln := range Lines(rep, Options{Width: w, ASCII: ascii}) {
+				if got := ansi.StringWidth(ln); got > w {
+					t.Errorf("width=%d ascii=%v: %d kolom %q", w, ascii, got, ln)
+				}
+			}
+		}
+	}
+}
+
+func TestASCIIOutputIsPureASCII(t *testing.T) {
+	rep := dummy(t)
+	for _, w := range []int{40, 80, 120} {
+		out := String(rep, Options{Width: w, ASCII: true})
+		for _, r := range out {
+			if r == '\n' {
+				continue
+			}
+			if r > 127 {
+				t.Fatalf("width=%d: karakter non-ASCII %q di output", w, r)
+			}
+		}
+	}
+}
+
+func TestBlocksDegrade(t *testing.T) {
+	rep := dummy(t)
+	rep.SMA = nil
+	rep.EMA = nil
+	rep.SR = nil
+	rep.Season = nil
+	rep.Insight = report.Insight{}
+	out := String(rep, Options{Width: 80})
+	for _, want := range []string{
+		"SMA n/a",
+		"EMA n/a",
+		"Cross —",
+		"S&R mingguan",
+		"n/a (butuh >=10 minggu)",
+		"Seasonality",
+		"n/a (butuh >=12 bulan)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output tidak memuat %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestMoneyAndPct(t *testing.T) {
+	money := map[float64]string{
+		1_512_000: "1.512.000",
+		28_450:    "28.450",
+		0.000012:  "0,000012",
+		-1_000:    "-1.000",
+	}
+	for in, want := range money {
+		if got := Money(in); got != want {
+			t.Errorf("Money(%v) = %q, mau %q", in, got, want)
+		}
+	}
+	pct := map[float64]string{
+		2.26:  "+2,3%",
+		-2.24: "-2,2%",
+		0:     "0,0%",
+	}
+	for in, want := range pct {
+		if got := Pct(in, true); got != want {
+			t.Errorf("Pct(%v) = %q, mau %q", in, got, want)
+		}
+	}
+}
+
+func TestNoStylesMeansNoEscapes(t *testing.T) {
+	out := String(dummy(t), Options{Width: 80})
+	if strings.ContainsRune(out, 0x1b) {
+		t.Fatal("output polos tidak boleh mengandung escape ANSI")
+	}
+	if !utf8.ValidString(out) {
+		t.Fatal("output bukan UTF-8 valid")
+	}
+}
+
+func TestSeasonOrderedByMean(t *testing.T) {
+	out := String(dummy(t), Options{Width: 90})
+	iDes := strings.Index(out, "Jan")
+	iNov := strings.Index(out, "Nov")
+	if iDes < 0 || iNov < 0 {
+		t.Fatal("bulan tidak ditemukan di laporan")
+	}
+	if iDes > iNov {
+		t.Errorf("seasonality harus urut mean menurun (Jan sebelum Nov)")
+	}
+}
+
+func TestASCIIStringCoversNotes(t *testing.T) {
+	in := "⚠ sumber gagal — M2–M4 · x"
+	got := ASCIIString(in)
+	for _, r := range got {
+		if r > 127 {
+			t.Fatalf("ASCIIString(%q) = %q masih memuat %q", in, got, r)
+		}
+	}
+	if got != "! sumber gagal - M2-M4 - x" {
+		t.Errorf("ASCIIString = %q", got)
+	}
+}

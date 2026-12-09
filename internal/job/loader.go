@@ -1,0 +1,207 @@
+// Package job menyatukan cache dan sumber data menjadi satu laporan siap
+// render. TUI membungkus Load di dalam tea.Cmd supaya tidak memblokir UI.
+package job
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
+
+	"github.com/MinatoAka/NewChronos/internal/cache"
+	"github.com/MinatoAka/NewChronos/internal/config"
+	"github.com/MinatoAka/NewChronos/internal/market"
+	"github.com/MinatoAka/NewChronos/internal/report"
+	"github.com/MinatoAka/NewChronos/internal/source"
+	"github.com/MinatoAka/NewChronos/internal/technical"
+)
+
+// CacheMaxAge adalah umur maksimum entri cache yang dipertahankan.
+const CacheMaxAge = 7 * 24 * time.Hour
+
+// Loader mengambil laporan untuk satu simbol.
+type Loader struct {
+	src     source.Source
+	store   *cache.Store
+	profile config.Profile
+	history time.Duration
+
+	// Now bisa diganti di tes.
+	Now func() time.Time
+}
+
+// NewLoader membangun loader dari sumber, cache, dan profil aktif.
+func NewLoader(src source.Source, store *cache.Store, cfg *config.Config) *Loader {
+	return &Loader{
+		src:     src,
+		store:   store,
+		profile: cfg.Active(),
+		history: time.Duration(cfg.HistoryDays) * 24 * time.Hour,
+		Now:     time.Now,
+	}
+}
+
+// Profile mengembalikan profil yang dipakai loader.
+func (l *Loader) Profile() config.Profile { return l.profile }
+
+func (l *Loader) now() time.Time {
+	if l.Now != nil {
+		return l.Now()
+	}
+	return time.Now()
+}
+
+// Key adalah kunci cache untuk simbol ini.
+func Key(src source.Source, sym market.Symbol) string {
+	return fmt.Sprintf("%s:%s:1d", src.ID(), sym.Native)
+}
+
+// Load memakai cache yang masih segar, atau mengambil data baru. Kalau sumber
+// gagal dan ada cache lama, cache itu dipakai dengan catatan stale.
+func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (report.Report, error) {
+	now := l.now()
+	key := Key(l.src, sym)
+
+	var cached *cache.Entry
+	if l.store != nil {
+		cached, _ = l.store.Get(key)
+		if cached != nil && len(cached.Candles) > 0 && !force &&
+			cache.Fresh(cached, l.profile.CacheTTL, now) {
+			return l.fromEntry(sym, cached, now, ""), nil
+		}
+	}
+
+	from := now.Add(-l.history)
+	rows, err := l.src.Candles(ctx, source.Request{Symbol: sym, From: from, To: now})
+	if err != nil {
+		if cached != nil && len(cached.Candles) > 0 {
+			age := now.Sub(cached.FetchedAt)
+			if age < 0 {
+				age = 0
+			}
+			note := fmt.Sprintf("⚠ sumber gagal (%v) — memakai cache %s lalu", err, report.FormatDuration(age))
+			return l.fromEntry(sym, cached, now, note), nil
+		}
+		return report.Report{}, fmt.Errorf("gagal ambil data %s: %w", sym.String(), err)
+	}
+	if len(rows) == 0 {
+		return report.Report{}, fmt.Errorf("gagal ambil data %s: %w", sym.String(), source.ErrNoData)
+	}
+
+	entry := &cache.Entry{
+		Source:    l.src.ID(),
+		Symbol:    sym.Native,
+		Market:    string(sym.Market),
+		FetchedAt: now,
+		LastDate:  rows[len(rows)-1].Date,
+		Adjusted:  l.src.Adjusted(),
+		Candles:   make([]cache.Candle, len(rows)),
+	}
+	for i, c := range rows {
+		entry.Candles[i] = cache.Candle{
+			Date: c.Date, Open: c.Open, High: c.High,
+			Low: c.Low, Close: c.Close, Volume: c.Volume,
+		}
+	}
+
+	var warn string
+	if l.store != nil {
+		if _, err := l.store.Prune(CacheMaxAge, now); err != nil {
+			warn = "⚠ prune cache gagal: " + err.Error()
+		}
+		if err := l.store.Put(key, entry); err != nil {
+			warn = "⚠ cache tidak tertulis: " + err.Error()
+		}
+	}
+
+	return l.fromEntry(sym, entry, now, warn), nil
+}
+
+func (l *Loader) fromEntry(sym market.Symbol, e *cache.Entry, now time.Time, warn string) report.Report {
+	rows := make([]chronoscalc.Candle, 0, len(e.Candles))
+	for _, c := range e.Candles {
+		rows = append(rows, chronoscalc.Candle{
+			Date: c.Date, Pair: sym.Native,
+			Open: c.Open, High: c.High, Low: c.Low, Close: c.Close, Volume: c.Volume,
+		})
+	}
+	age := now.Sub(e.FetchedAt)
+	if age < 0 {
+		age = 0
+	}
+	srcID := e.Source
+	if srcID == "" {
+		srcID = l.src.ID()
+	}
+	return l.build(sym, srcID, e.Adjusted, rows, age, warn)
+}
+
+func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []chronoscalc.Candle, age time.Duration, warn string) report.Report {
+	last := rows[len(rows)-1]
+	change := 0.0
+	if len(rows) > 1 && rows[len(rows)-2].Close > 0 {
+		prev := rows[len(rows)-2].Close
+		change = (last.Close - prev) / prev * 100
+	}
+
+	asOf := last.Date
+	if t, err := time.Parse(chronoscalc.DateLayout, last.Date); err == nil {
+		asOf = report.FormatDate(t)
+	}
+
+	var notes []string
+	if warn != "" {
+		notes = append(notes, warn)
+	}
+	notes = append(notes, fmt.Sprintf("%d candle harian · %s → %s", len(rows), rows[0].Date, last.Date))
+	if last.Date == l.now().UTC().Format(chronoscalc.DateLayout) {
+		notes = append(notes, "candle hari ini masih berjalan")
+	}
+
+	// Indikator dihitung dari candle yang sama; blok yang gagal tetap n/a.
+	ta := technical.Analyze(rows, l.profile.SMA, l.profile.EMAFast, l.profile.EMASlow)
+	for _, reason := range []struct{ label, text string }{
+		{"SMA", ta.Reason.SMA},
+		{"EMA", ta.Reason.EMA},
+		{"Cross", ta.Reason.Cross},
+	} {
+		if reason.text != "" {
+			notes = append(notes, reason.label+": "+reason.text)
+		}
+	}
+	notes = append(notes, "S&R dan seasonality menyusul di M3-M4")
+
+	return report.Report{
+		Symbol:       sym,
+		Source:       srcID,
+		Profile:      profileLabel(l.profile),
+		AsOf:         asOf,
+		Close:        last.Close,
+		ChangePct:    change,
+		Adjusted:     adjusted,
+		CacheAge:     age,
+		SMA:          ta.SMA,
+		EMA:          ta.EMA,
+		Cross:        ta.Cross,
+		SMAReason:    ta.Reason.SMA,
+		EMAReason:    ta.Reason.EMA,
+		CrossReason:  ta.Reason.Cross,
+		SRReason:     "belum aktif",
+		SeasonReason: "belum aktif",
+		Notes:        notes,
+	}
+}
+
+func profileLabel(p config.Profile) string {
+	parts := make([]string, len(p.SMA))
+	for i, v := range p.SMA {
+		parts[i] = strconv.Itoa(v)
+	}
+	if len(parts) == 0 {
+		return p.Name
+	}
+	return fmt.Sprintf("%s %s · ema %d/%d", p.Name, strings.Join(parts, "/"), p.EMAFast, p.EMASlow)
+}

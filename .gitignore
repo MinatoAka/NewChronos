@@ -1,0 +1,9 @@
+# build
+/newchronos
+/newchronos.exe
+
+# ekspor dari TUI
+newchronos_*.json
+
+# runtime cache (M1)
+/cache.json

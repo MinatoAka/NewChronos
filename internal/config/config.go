@@ -1,0 +1,230 @@
+// Package config memuat config.json dan menyediakan default yang aman.
+//
+// File konfigurasi bersifat opsional: kalau tidak ada, default dipakai. Nilai
+// yang ada di file menimpa default per field, jadi config minimal tetap valid.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"time"
+
+	"github.com/MinatoAka/NewChronos/internal/market"
+)
+
+// Profile adalah parameter indikator per jenis pasar.
+type Profile struct {
+	Name           string
+	SMA            []int
+	EMAFast        int
+	EMASlow        int
+	SRWeeks        int
+	SRTolerancePct float64
+	SeasonYears    int
+	CacheTTL       time.Duration
+}
+
+// Config adalah konfigurasi runtime NewChronos.
+type Config struct {
+	CachePath   string
+	Symbols     []string
+	Profile     string
+	Profiles    map[string]Profile
+	HTTPTimeout time.Duration
+	HistoryDays int
+}
+
+type rawConfig struct {
+	Cache              string                `json:"cache"`
+	Symbols            []string              `json:"symbols"`
+	Profile            string                `json:"profile"`
+	HTTPTimeoutSeconds int                   `json:"http_timeout_seconds"`
+	HistoryDays        int                   `json:"history_days"`
+	Profiles           map[string]rawProfile `json:"profiles"`
+}
+
+type rawProfile struct {
+	SMA             []int   `json:"sma"`
+	EMAFast         int     `json:"ema_fast"`
+	EMASlow         int     `json:"ema_slow"`
+	SRWeeks         int     `json:"sr_weeks"`
+	SRTolerancePct  float64 `json:"sr_tolerance_pct"`
+	SeasonYears     int     `json:"season_years"`
+	CacheTTLMinutes int     `json:"cache_ttl_minutes"`
+}
+
+// Default mengembalikan konfigurasi v1. Profil stock sudah disiapkan untuk
+// fase 2, tetapi belum dipakai.
+func Default() *Config {
+	return &Config{
+		CachePath:   "cache.json",
+		Symbols:     []string{"BTC/IDR", "ETH/IDR", "SOL/IDR"},
+		Profile:     "crypto",
+		HTTPTimeout: 20 * time.Second,
+		HistoryDays: 5*365 + 30,
+		Profiles: map[string]Profile{
+			"crypto": {
+				Name:           "crypto",
+				SMA:            []int{20, 50, 200},
+				EMAFast:        20,
+				EMASlow:        50,
+				SRWeeks:        52,
+				SRTolerancePct: 0.5,
+				SeasonYears:    5,
+				CacheTTL:       5 * time.Minute,
+			},
+			"stock": {
+				Name:           "stock",
+				SMA:            []int{20, 50, 200},
+				EMAFast:        20,
+				EMASlow:        50,
+				SRWeeks:        52,
+				SRTolerancePct: 1.0,
+				SeasonYears:    5,
+				CacheTTL:       time.Hour,
+			},
+		},
+	}
+}
+
+// Load membaca path (boleh tidak ada) lalu memvalidasi hasil gabungan.
+func Load(path string) (*Config, error) {
+	cfg := Default()
+
+	if path != "" {
+		b, err := os.ReadFile(path)
+		switch {
+		case err == nil:
+			var raw rawConfig
+			if err := json.Unmarshal(b, &raw); err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			merge(cfg, raw)
+		case errors.Is(err, fs.ErrNotExist):
+			// pakai default
+		default:
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func merge(cfg *Config, raw rawConfig) {
+	if raw.Cache != "" {
+		cfg.CachePath = raw.Cache
+	}
+	if len(raw.Symbols) > 0 {
+		cfg.Symbols = raw.Symbols
+	}
+	if raw.Profile != "" {
+		cfg.Profile = raw.Profile
+	}
+	if raw.HTTPTimeoutSeconds > 0 {
+		cfg.HTTPTimeout = time.Duration(raw.HTTPTimeoutSeconds) * time.Second
+	}
+	if raw.HistoryDays > 0 {
+		cfg.HistoryDays = raw.HistoryDays
+	}
+	for name, rp := range raw.Profiles {
+		p, ok := cfg.Profiles[name]
+		if !ok {
+			// Profil baru mulai dari basis crypto supaya tetap masuk akal.
+			p = cfg.Profiles["crypto"]
+			p.Name = name
+		}
+		if len(rp.SMA) > 0 {
+			p.SMA = append([]int(nil), rp.SMA...)
+		}
+		if rp.EMAFast > 0 {
+			p.EMAFast = rp.EMAFast
+		}
+		if rp.EMASlow > 0 {
+			p.EMASlow = rp.EMASlow
+		}
+		if rp.SRWeeks > 0 {
+			p.SRWeeks = rp.SRWeeks
+		}
+		if rp.SRTolerancePct > 0 {
+			p.SRTolerancePct = rp.SRTolerancePct
+		}
+		if rp.SeasonYears > 0 {
+			p.SeasonYears = rp.SeasonYears
+		}
+		if rp.CacheTTLMinutes > 0 {
+			p.CacheTTL = time.Duration(rp.CacheTTLMinutes) * time.Minute
+		}
+		cfg.Profiles[name] = p
+	}
+}
+
+// Active mengembalikan profil yang dipakai (sudah divalidasi).
+func (c *Config) Active() Profile { return c.Profiles[c.Profile] }
+
+// Validate memeriksa field yang kalau salah akan membuat laporan menyesatkan.
+func (c *Config) Validate() error {
+	if c.CachePath == "" {
+		return errors.New("config: cache tidak boleh kosong")
+	}
+	if len(c.Symbols) == 0 {
+		return errors.New("config: minimal satu simbol")
+	}
+	for _, s := range c.Symbols {
+		if _, err := market.Parse(s); err != nil {
+			return fmt.Errorf("config: simbol %q: %w", s, err)
+		}
+	}
+	if c.HTTPTimeout <= 0 {
+		return errors.New("config: http_timeout_seconds harus > 0")
+	}
+	if c.HistoryDays < 365 {
+		return errors.New("config: history_days minimal 365")
+	}
+	if len(c.Profiles) == 0 {
+		return errors.New("config: profiles kosong")
+	}
+
+	p, ok := c.Profiles[c.Profile]
+	if !ok {
+		return fmt.Errorf("config: profil aktif %q tidak ada", c.Profile)
+	}
+	if p.Name == "" {
+		return fmt.Errorf("config: profil %q tanpa nama", c.Profile)
+	}
+	if len(p.SMA) == 0 {
+		return fmt.Errorf("config: profil %q: sma kosong", p.Name)
+	}
+	for i, v := range p.SMA {
+		if v < 2 || v > 1000 {
+			return fmt.Errorf("config: profil %q: periode sma %d di luar 2..1000", p.Name, v)
+		}
+		if i > 0 && v <= p.SMA[i-1] {
+			return fmt.Errorf("config: profil %q: sma harus naik tanpa duplikat", p.Name)
+		}
+	}
+	if p.EMAFast < 2 || p.EMASlow <= p.EMAFast {
+		return fmt.Errorf("config: profil %q: ema_fast harus >=2 dan < ema_slow", p.Name)
+	}
+	if p.SRWeeks < 10 {
+		return fmt.Errorf("config: profil %q: sr_weeks minimal 10", p.Name)
+	}
+	if p.SRTolerancePct <= 0 || p.SRTolerancePct > 20 {
+		return fmt.Errorf("config: profil %q: sr_tolerance_pct harus 0..20", p.Name)
+	}
+	if p.SeasonYears < 1 {
+		return fmt.Errorf("config: profil %q: season_years minimal 1", p.Name)
+	}
+	if p.CacheTTL <= 0 {
+		return fmt.Errorf("config: profil %q: cache_ttl_minutes harus > 0", p.Name)
+	}
+	if need := p.SeasonYears*365 + 30; c.HistoryDays < need {
+		return fmt.Errorf("config: history_days %d kurang untuk seasonality %d tahun (butuh %d)", c.HistoryDays, p.SeasonYears, need)
+	}
+	return nil
+}

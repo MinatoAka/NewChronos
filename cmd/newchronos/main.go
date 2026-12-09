@@ -1,0 +1,280 @@
+// Command newchronos adalah alat teknikal terminal satu simbol.
+//
+// M1 menyambung candle harian Indodax lewat cache.json ber-TTL. Indikator
+// (SMA/EMA/S&R/seasonality) masih n/a dan menyusul di M2–M4; laporan fokus pada
+// harga, sumber, umur cache, dan jumlah candle. Semua mode (TUI, plain, JSON)
+// memakai report.Report yang sama.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/term"
+
+	"github.com/MinatoAka/NewChronos/internal/cache"
+	"github.com/MinatoAka/NewChronos/internal/config"
+	"github.com/MinatoAka/NewChronos/internal/job"
+	"github.com/MinatoAka/NewChronos/internal/market"
+	"github.com/MinatoAka/NewChronos/internal/render"
+	"github.com/MinatoAka/NewChronos/internal/report"
+	"github.com/MinatoAka/NewChronos/internal/source"
+	"github.com/MinatoAka/NewChronos/internal/tui"
+)
+
+const version = "0.1.0-m1"
+
+func main() {
+	os.Exit(run(os.Args[1:]))
+}
+
+func run(argv []string) int {
+	mode := "tui"
+	if len(argv) > 0 {
+		switch argv[0] {
+		case "mini", "plain":
+			mode = "plain"
+			argv = argv[1:]
+		case "tui":
+			argv = argv[1:]
+		}
+	}
+
+	fs := flag.NewFlagSet("newchronos", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	var (
+		plain    = fs.Bool("plain", false, "cetak laporan polos, tanpa TUI")
+		asJSON   = fs.Bool("json", false, "cetak laporan sebagai JSON")
+		noColor  = fs.Bool("no-color", false, "matikan warna (juga lewat NO_COLOR)")
+		ascii    = fs.Bool("ascii", false, "border dan chart memakai karakter ASCII")
+		theme    = fs.String("theme", "dark", "tema TUI: dark atau light")
+		symbol   = fs.String("symbol", "", "simbol, mis. BTC atau eth/idr")
+		cfgPath  = fs.String("config", "config.json", "file konfigurasi (opsional)")
+		cacheTo  = fs.String("cache", "", "timpa lokasi cache.json")
+		refresh  = fs.Bool("refresh", false, "abaikan cache segar, ambil ulang dari sumber")
+		showVer  = fs.Bool("version", false, "cetak versi lalu keluar")
+		showHelp = fs.Bool("help", false, "cetak bantuan lalu keluar")
+	)
+	fs.Usage = func() { usage(os.Stderr) }
+	if err := fs.Parse(normalizeArgs(argv)); err != nil {
+		return 2
+	}
+	if *showVer {
+		fmt.Println("newchronos", version)
+		return 0
+	}
+	if *showHelp {
+		usage(os.Stdout)
+		return 0
+	}
+	if *plain {
+		mode = "plain"
+	}
+	if *asJSON {
+		mode = "json"
+	}
+
+	raw := *symbol
+	if raw == "" && fs.NArg() > 0 {
+		raw = fs.Arg(0)
+	}
+
+	noCol := *noColor || os.Getenv("NO_COLOR") != ""
+	interactive := isTTY(os.Stdin) && isTTY(os.Stdout)
+
+	// Tanpa TTY, jangan pernah membuka alt-screen: pipe harus dapat teks.
+	if mode == "tui" && !interactive {
+		mode = "plain"
+	}
+
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "newchronos:", err)
+		return 1
+	}
+	if *cacheTo != "" {
+		cfg.CachePath = *cacheTo
+	}
+	store, err := cache.Open(cfg.CachePath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "newchronos:", err)
+		return 1
+	}
+	for _, w := range store.Warnings() {
+		fmt.Fprintln(os.Stderr, "newchronos:", w)
+	}
+	loader := job.NewLoader(source.NewIndodax(cfg.HTTPTimeout), store, cfg)
+
+	switch mode {
+	case "json":
+		rep, code := build(loader, raw, *refresh)
+		if code != 0 {
+			return code
+		}
+		b, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "newchronos:", err)
+			return 1
+		}
+		fmt.Println(string(b))
+		return 0
+
+	case "plain":
+		rep, code := build(loader, raw, *refresh)
+		if code != 0 {
+			return code
+		}
+		var styles render.Styles
+		if interactive && !noCol {
+			styles = render.DefaultStyles(*theme != "light")
+		}
+		fmt.Println(render.String(rep, render.Options{
+			Width:  outputWidth(),
+			Styles: styles,
+			ASCII:  *ascii,
+		}))
+		return 0
+
+	default:
+		opts := tui.Options{
+			Theme:   *theme,
+			NoColor: noCol,
+			ASCII:   *ascii,
+			Symbols: cfg.Symbols,
+			Loader:  loader,
+		}
+		if raw != "" {
+			sym, err := market.Parse(raw)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "newchronos:", err)
+				return 1
+			}
+			opts.Symbols = []string{sym.String()}
+		}
+		p := tea.NewProgram(tui.New(opts), tea.WithAltScreen())
+		if _, err := p.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "newchronos:", err)
+			return 1
+		}
+		return 0
+	}
+}
+
+func build(loader *job.Loader, raw string, force bool) (report.Report, int) {
+	if raw == "" {
+		fmt.Fprintln(os.Stderr, "newchronos: butuh simbol, mis. `newchronos btc --plain`")
+		return report.Report{}, 2
+	}
+	sym, err := market.Parse(raw)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "newchronos:", err)
+		return report.Report{}, 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	rep, err := loader.Load(ctx, sym, force)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "newchronos:", err)
+		return report.Report{}, 1
+	}
+	return rep, 0
+}
+
+func usage(w *os.File) {
+	fmt.Fprintf(w, `newchronos %s — peta teknikal satu simbol (M1 · Indodax)
+
+Pemakaian:
+  newchronos [simbol]              buka TUI (default di TTY)
+  newchronos BTC --plain           laporan teks untuk pipe/scrollback
+  newchronos BTC --json            laporan JSON
+  newchronos mini BTC              alias --plain
+
+Flag:
+  --plain            cetak laporan polos
+  --json             cetak laporan JSON
+  --no-color         monokrom (menghormati NO_COLOR)
+  --ascii            border/chart ASCII
+  --theme dark|light tema TUI
+  --symbol BTC       simbol (alternatif argumen posisional)
+  --config PATH      file konfigurasi (default config.json, opsional)
+  --cache PATH       timpa lokasi cache.json
+  --refresh          paksa ambil ulang, abaikan cache segar
+  --version          cetak versi
+  --help             bantuan ini
+
+Keybind TUI:
+  ctrl+p             command palette
+  ctrl+x             leader (n w b r c e q, panah kiri/kanan)
+  ?                  bantuan
+  tab / shift+tab    tab berikutnya / sebelumnya
+  j k g G            scroll
+`, version)
+}
+
+// normalizeArgs memindahkan flag ke depan posisional, supaya bentuk alami
+// `newchronos BTC --json` tetap bekerja (flag.Parse berhenti di argumen non-flag).
+func normalizeArgs(argv []string) []string {
+	boolFlags := map[string]bool{
+		"--plain": true, "--json": true, "--no-color": true,
+		"--ascii": true, "--refresh": true, "--version": true,
+		"--help": true, "-h": true,
+	}
+	valueFlags := map[string]bool{
+		"--theme": true, "--symbol": true, "--config": true, "--cache": true,
+	}
+
+	var flags, pos []string
+	for i := 0; i < len(argv); i++ {
+		a := argv[i]
+		switch {
+		case a == "--":
+			pos = append(pos, argv[i+1:]...)
+			i = len(argv)
+		case boolFlags[a]:
+			flags = append(flags, a)
+		case valueFlags[a]:
+			flags = append(flags, a)
+			if i+1 < len(argv) {
+				flags = append(flags, argv[i+1])
+				i++
+			}
+		case strings.HasPrefix(a, "--theme=") || strings.HasPrefix(a, "--symbol=") ||
+			strings.HasPrefix(a, "--config=") || strings.HasPrefix(a, "--cache="):
+			flags = append(flags, a)
+		case strings.HasPrefix(a, "-") && a != "-":
+			flags = append(flags, a)
+		default:
+			pos = append(pos, a)
+		}
+	}
+	return append(flags, pos...)
+}
+
+func isTTY(f *os.File) bool {
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
+func outputWidth() int {
+	if s := os.Getenv("COLUMNS"); s != "" {
+		if n, err := strconv.Atoi(s); err == nil && n > 0 {
+			return n
+		}
+	}
+	if isTTY(os.Stdout) {
+		if w, _, err := term.GetSize(os.Stdout.Fd()); err == nil && w > 0 {
+			return w
+		}
+	}
+	return 100
+}

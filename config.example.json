@@ -1,0 +1,27 @@
+{
+  "cache": "cache.json",
+  "symbols": ["BTC/IDR", "ETH/IDR", "SOL/IDR"],
+  "profile": "crypto",
+  "http_timeout_seconds": 20,
+  "history_days": 1855,
+  "profiles": {
+    "crypto": {
+      "sma": [20, 50, 200],
+      "ema_fast": 20,
+      "ema_slow": 50,
+      "sr_weeks": 52,
+      "sr_tolerance_pct": 0.5,
+      "season_years": 5,
+      "cache_ttl_minutes": 5
+    },
+    "stock": {
+      "sma": [20, 50, 200],
+      "ema_fast": 20,
+      "ema_slow": 50,
+      "sr_weeks": 52,
+      "sr_tolerance_pct": 1.0,
+      "season_years": 5,
+      "cache_ttl_minutes": 60
+    }
+  }
+}

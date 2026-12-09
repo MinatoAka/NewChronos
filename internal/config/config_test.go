@@ -1,0 +1,81 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDefaultValid(t *testing.T) {
+	cfg := Default()
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default harus valid: %v", err)
+	}
+	if cfg.Active().Name != "crypto" {
+		t.Errorf("profil aktif = %q", cfg.Active().Name)
+	}
+}
+
+func TestLoadMissingUsesDefault(t *testing.T) {
+	cfg, err := Load(filepath.Join(t.TempDir(), "tidak-ada.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CachePath != "cache.json" || len(cfg.Symbols) != 3 {
+		t.Errorf("default tidak terpakai: %+v", cfg)
+	}
+}
+
+func TestLoadOverride(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	err := os.WriteFile(path, []byte(`{
+		"cache": "data/c.json",
+		"symbols": ["btc", "eth"],
+		"profile": "crypto",
+		"history_days": 2000,
+		"profiles": {"crypto": {"sma": [10, 30, 90], "ema_fast": 10, "ema_slow": 30,
+			"sr_tolerance_pct": 0.75, "cache_ttl_minutes": 2}}
+	}`), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := cfg.Active()
+	if cfg.CachePath != "data/c.json" || len(cfg.Symbols) != 2 {
+		t.Errorf("override dasar gagal: %+v", cfg)
+	}
+	if len(p.SMA) != 3 || p.EMAFast != 10 || p.EMASlow != 30 || p.SRTolerancePct != 0.75 {
+		t.Errorf("override profil gagal: %+v", p)
+	}
+	if p.SRWeeks != 52 || p.SeasonYears != 5 {
+		t.Errorf("field yang tidak disebut harus tetap default: %+v", p)
+	}
+}
+
+func TestLoadInvalid(t *testing.T) {
+	cases := map[string]string{
+		"json":    `{`,
+		"simbol":  `{"symbols": ["BTC/USD"]}`,
+		"profil":  `{"profile": "tidak-ada"}`,
+		"sma":     `{"profiles": {"crypto": {"sma": [50, 20]}}}`,
+		"ema":     `{"profiles": {"crypto": {"ema_fast": 50, "ema_slow": 20}}}`,
+		"history": `{"history_days": 100}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(path); err == nil {
+				t.Fatalf("config %q harus ditolak", body)
+			} else if !strings.Contains(err.Error(), "config") {
+				t.Errorf("error kurang jelas: %v", err)
+			}
+		})
+	}
+}
