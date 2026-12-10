@@ -2,11 +2,19 @@ package technical
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
 )
+
+func params(sma []int, fast, slow int) Params {
+	return Params{
+		SMAPeriods: sma, EMAFast: fast, EMASlow: slow,
+		SRWeeks: 52, SRTolerancePct: 0.5,
+	}
+}
 
 func makeRows(closes []float64) []chronoscalc.Candle {
 	start := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -30,7 +38,7 @@ func trendCloses(n int, start, step float64) []float64 {
 }
 
 func TestAnalyzeFull(t *testing.T) {
-	res := Analyze(makeRows(trendCloses(300, 100, 1)), []int{20, 50, 200}, 20, 50)
+	res := Analyze(makeRows(trendCloses(300, 100, 1)), params([]int{20, 50, 200}, 20, 50))
 	if len(res.SMA) != 3 {
 		t.Fatalf("SMA = %d baris", len(res.SMA))
 	}
@@ -51,7 +59,7 @@ func TestAnalyzeFull(t *testing.T) {
 }
 
 func TestAnalyzePartialSMA(t *testing.T) {
-	res := Analyze(makeRows(trendCloses(100, 100, 0.5)), []int{20, 50, 200}, 20, 50)
+	res := Analyze(makeRows(trendCloses(100, 100, 0.5)), params([]int{20, 50, 200}, 20, 50))
 	if !res.SMA[0].Available || !res.SMA[1].Available {
 		t.Error("SMA20/50 harus tersedia di 100 candle")
 	}
@@ -67,7 +75,7 @@ func TestAnalyzePartialSMA(t *testing.T) {
 }
 
 func TestAnalyzeNotEnough(t *testing.T) {
-	res := Analyze(makeRows(trendCloses(10, 100, 1)), []int{20, 50, 200}, 20, 50)
+	res := Analyze(makeRows(trendCloses(10, 100, 1)), params([]int{20, 50, 200}, 20, 50))
 	if res.EMA != nil || res.Cross != nil {
 		t.Errorf("EMA/Cross harus nil: %+v %+v", res.EMA, res.Cross)
 	}
@@ -84,7 +92,7 @@ func TestRecentGoldenCross(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		closes = append(closes, 120)
 	}
-	res := Analyze(makeRows(closes), []int{20, 50}, 20, 50)
+	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
 	if res.Cross == nil {
 		t.Fatal("cross golden tidak terdeteksi")
 	}
@@ -102,7 +110,7 @@ func TestRecentDeathCross(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		closes = append(closes, 20)
 	}
-	res := Analyze(makeRows(closes), []int{20, 50}, 20, 50)
+	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
 	if res.Cross == nil || res.Cross.Kind != "death" || res.Cross.BarsAgo != 2 {
 		t.Fatalf("cross = %+v", res.Cross)
 	}
@@ -117,7 +125,7 @@ func TestCrossTooOldIgnored(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		closes = append(closes, 200)
 	}
-	res := Analyze(makeRows(closes), []int{20, 50}, 20, 50)
+	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
 	if res.Cross != nil {
 		t.Errorf("cross lebih tua dari %d hari harus diabaikan: %+v", CrossFreshDays, res.Cross)
 	}
@@ -132,8 +140,8 @@ func TestAnalyzeUnsorted(t *testing.T) {
 	for i := range rows {
 		shuffled[i] = rows[len(rows)-1-i]
 	}
-	a := Analyze(rows, []int{20, 50}, 10, 30)
-	b := Analyze(shuffled, []int{20, 50}, 10, 30)
+	a := Analyze(rows, params([]int{20, 50}, 10, 30))
+	b := Analyze(shuffled, params([]int{20, 50}, 10, 30))
 	if len(a.SMA) != len(b.SMA) || a.EMA == nil || b.EMA == nil {
 		t.Fatal("hasil tidak lengkap")
 	}
@@ -148,11 +156,81 @@ func TestAnalyzeUnsorted(t *testing.T) {
 }
 
 func TestCustomPeriods(t *testing.T) {
-	res := Analyze(makeRows(trendCloses(40, 100, 1)), []int{5, 10}, 5, 10)
+	res := Analyze(makeRows(trendCloses(40, 100, 1)), params([]int{5, 10}, 5, 10))
 	if len(res.SMA) != 2 || !res.SMA[0].Available || res.SMA[0].Period != 5 {
 		t.Errorf("SMA custom = %+v", res.SMA)
 	}
 	if res.EMA == nil || res.EMA.Fast != 5 || res.EMA.Slow != 10 {
 		t.Errorf("EMA custom = %+v", res.EMA)
+	}
+}
+
+func TestSRBlock(t *testing.T) {
+	// 400 hari osilasi ±10 lalu 20 hari datar di 100, supaya ada swing high
+	// di atas dan swing low di bawah harga terakhir.
+	closes := make([]float64, 0, 420)
+	for i := 0; i < 400; i++ {
+		closes = append(closes, 100+10*math.Sin(2*math.Pi*float64(i)/20))
+	}
+	for i := 0; i < 20; i++ {
+		closes = append(closes, 100)
+	}
+
+	res := Analyze(makeRows(closes), params([]int{20, 50, 200}, 20, 50))
+	if res.SR == nil {
+		t.Fatalf("S&R nil: %q", res.Reason.SR)
+	}
+	if res.SR.Weeks != 52 {
+		t.Errorf("lookback = %d minggu, mau 52", res.SR.Weeks)
+	}
+	if res.SR.TolerancePct != 0.5 {
+		t.Errorf("toleransi = %v", res.SR.TolerancePct)
+	}
+
+	var hasR, hasS bool
+	for _, lv := range res.SR.Levels {
+		switch lv.Label[0] {
+		case 'R':
+			hasR = true
+			if lv.Price <= 100 || lv.DistancePct <= 0 {
+				t.Errorf("resistance tidak di atas harga: %+v", lv)
+			}
+		case 'S':
+			hasS = true
+			if lv.Price >= 100 || lv.DistancePct >= 0 {
+				t.Errorf("support tidak di bawah harga: %+v", lv)
+			}
+		default:
+			t.Errorf("label tak dikenal: %+v", lv)
+		}
+	}
+	if !hasR || !hasS {
+		t.Errorf("harus ada R dan S: %+v", res.SR.Levels)
+	}
+}
+
+func TestSRNotEnoughWeeks(t *testing.T) {
+	res := Analyze(makeRows(trendCloses(30, 100, 1)), params([]int{20, 50}, 20, 50))
+	if res.SR != nil {
+		t.Fatalf("S&R harus nil: %+v", res.SR)
+	}
+	if res.Reason.SR == "" || !strings.Contains(res.Reason.SR, "minggu") {
+		t.Errorf("alasan S&R = %q", res.Reason.SR)
+	}
+}
+
+func TestSRUsesAvailableWeeks(t *testing.T) {
+	// 200 hari ≈ 29 minggu: masih di atas minimum 10, jadi S&R tampil dengan
+	// lookback lebih pendek dari 52 dan weeks melaporkan angka sebenarnya.
+	closes := make([]float64, 0, 200)
+	for i := 0; i < 200; i++ {
+		closes = append(closes, 100+5*math.Sin(2*math.Pi*float64(i)/14))
+	}
+	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
+	if res.SR == nil {
+		t.Fatalf("S&R nil: %q", res.Reason.SR)
+	}
+	if res.SR.Weeks < 10 || res.SR.Weeks >= 52 {
+		t.Errorf("weeks = %d, mau 10..51", res.SR.Weeks)
 	}
 }

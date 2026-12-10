@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"errors"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,6 +42,22 @@ func rows() []chronoscalc.Candle {
 	}
 }
 
+// longRows membuat n candle harian berosilasi dengan candle terakhir di
+// 2026-12-09, cukup untuk SMA200 dan S&R 52 minggu.
+func longRows(n int) []chronoscalc.Candle {
+	last := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	out := make([]chronoscalc.Candle, n)
+	for i := range out {
+		close := 100 + 10*math.Sin(2*math.Pi*float64(i)/20)
+		out[i] = chronoscalc.Candle{
+			Date: last.AddDate(0, 0, -(n - 1 - i)).Format(chronoscalc.DateLayout),
+			Pair: "BTCIDR",
+			Open: close, High: close + 1, Low: close - 1, Close: close, Volume: 1,
+		}
+	}
+	return out
+}
+
 func newTestLoader(t *testing.T, src *fakeSource) (*Loader, *cache.Store) {
 	t.Helper()
 	cfg := config.Default()
@@ -77,17 +94,17 @@ func TestLoadFetchThenCache(t *testing.T) {
 	if rep.AsOf != "09 Des 2026" || rep.CacheAge != 0 {
 		t.Errorf("asof/age = %q / %v", rep.AsOf, rep.CacheAge)
 	}
-	if rep.SMAReason == "" || rep.EMAReason == "" || rep.CrossReason == "" {
+	if rep.SMAReason == "" || rep.EMAReason == "" || rep.CrossReason == "" || rep.SRReason == "" {
 		t.Errorf("blok indikator harus punya alasan saat data kurang: %+v", rep)
 	}
 	if len(rep.SMA) != 3 || rep.SMA[0].Available {
 		t.Errorf("SMA 2 candle harus n/a semua: %+v", rep.SMA)
 	}
-	if rep.EMA != nil || rep.Cross != nil {
-		t.Errorf("EMA/Cross harus nil: %+v %+v", rep.EMA, rep.Cross)
+	if rep.EMA != nil || rep.Cross != nil || rep.SR != nil {
+		t.Errorf("EMA/Cross/S&R harus nil: %+v %+v %+v", rep.EMA, rep.Cross, rep.SR)
 	}
-	if rep.SRReason != "belum aktif" || rep.SeasonReason != "belum aktif" {
-		t.Errorf("blok M3-M4 harus ditandai: %+v", rep)
+	if rep.SeasonReason != "belum aktif" {
+		t.Errorf("seasonality M4 harus ditandai: %+v", rep)
 	}
 	if len(rep.Notes) == 0 || !strings.Contains(strings.Join(rep.Notes, " "), "2 candle harian") {
 		t.Errorf("catatan = %v", rep.Notes)
@@ -140,5 +157,39 @@ func TestLoadNoCacheFailure(t *testing.T) {
 	_, err := l.Load(context.Background(), sym(t), false)
 	if err == nil || !strings.Contains(err.Error(), "jaringan mati") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestLoadWithIndicators(t *testing.T) {
+	src := &fakeSource{rows: longRows(420)}
+	l, _ := newTestLoader(t, src)
+
+	rep, err := l.Load(context.Background(), sym(t), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range rep.SMA {
+		if !s.Available {
+			t.Errorf("SMA %d harus tersedia: %+v", s.Period, s)
+		}
+	}
+	if rep.EMA == nil || rep.SR == nil {
+		t.Fatalf("EMA/S&R harus terisi: EMA=%+v SR=%+v", rep.EMA, rep.SR)
+	}
+	if rep.SR.Weeks != 52 {
+		t.Errorf("S&R lookback = %d minggu", rep.SR.Weeks)
+	}
+	if len(rep.SR.Levels) == 0 {
+		t.Error("S&R tanpa level")
+	}
+	if rep.SeasonReason != "belum aktif" {
+		t.Errorf("seasonality harus n/a di M3: %+v", rep)
+	}
+	joined := strings.Join(rep.Notes, " ")
+	if strings.Contains(joined, "M3") || !strings.Contains(joined, "seasonality menyusul di M4") {
+		t.Errorf("catatan milestone salah: %v", rep.Notes)
+	}
+	if !strings.Contains(rep.Profile, "ema 20/50") {
+		t.Errorf("profil = %q", rep.Profile)
 	}
 }

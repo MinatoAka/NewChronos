@@ -162,17 +162,24 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 	}
 
 	// Indikator dihitung dari candle yang sama; blok yang gagal tetap n/a.
-	ta := technical.Analyze(rows, l.profile.SMA, l.profile.EMAFast, l.profile.EMASlow)
+	ta := technical.Analyze(rows, technical.Params{
+		SMAPeriods:     l.profile.SMA,
+		EMAFast:        l.profile.EMAFast,
+		EMASlow:        l.profile.EMASlow,
+		SRWeeks:        l.profile.SRWeeks,
+		SRTolerancePct: l.profile.SRTolerancePct,
+	})
 	for _, reason := range []struct{ label, text string }{
 		{"SMA", ta.Reason.SMA},
 		{"EMA", ta.Reason.EMA},
 		{"Cross", ta.Reason.Cross},
+		{"S&R", ta.Reason.SR},
 	} {
 		if reason.text != "" {
 			notes = append(notes, reason.label+": "+reason.text)
 		}
 	}
-	notes = append(notes, "S&R dan seasonality menyusul di M3-M4")
+	notes = append(notes, "seasonality menyusul di M4")
 
 	return report.Report{
 		Symbol:       sym,
@@ -186,10 +193,11 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 		SMA:          ta.SMA,
 		EMA:          ta.EMA,
 		Cross:        ta.Cross,
+		SR:           ta.SR,
 		SMAReason:    ta.Reason.SMA,
 		EMAReason:    ta.Reason.EMA,
 		CrossReason:  ta.Reason.Cross,
-		SRReason:     "belum aktif",
+		SRReason:     ta.Reason.SR,
 		SeasonReason: "belum aktif",
 		Notes:        notes,
 	}
