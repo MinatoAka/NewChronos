@@ -15,6 +15,9 @@ func TestDefaultValid(t *testing.T) {
 	if cfg.Active().Name != "crypto" {
 		t.Errorf("profil aktif = %q", cfg.Active().Name)
 	}
+	if got := cfg.Active().SRTolerancePct; got != 2.0 {
+		t.Errorf("toleransi S&R default = %v, mau 2.0", got)
+	}
 }
 
 func TestLoadMissingUsesDefault(t *testing.T) {
@@ -35,7 +38,7 @@ func TestLoadOverride(t *testing.T) {
 		"profile": "crypto",
 		"history_days": 2000,
 		"profiles": {"crypto": {"sma": [10, 30, 90], "ema_fast": 10, "ema_slow": 30,
-			"sr_tolerance_pct": 0.75, "cache_ttl_minutes": 2}}
+			"sr_tolerance_pct": 1.25, "cache_ttl_minutes": 2}}
 	}`), 0o644)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +51,7 @@ func TestLoadOverride(t *testing.T) {
 	if cfg.CachePath != "data/c.json" || len(cfg.Symbols) != 2 {
 		t.Errorf("override dasar gagal: %+v", cfg)
 	}
-	if len(p.SMA) != 3 || p.EMAFast != 10 || p.EMASlow != 30 || p.SRTolerancePct != 0.75 {
+	if len(p.SMA) != 3 || p.EMAFast != 10 || p.EMASlow != 30 || p.SRTolerancePct != 1.25 {
 		t.Errorf("override profil gagal: %+v", p)
 	}
 	if p.SRWeeks != 52 || p.SeasonYears != 5 {
@@ -58,12 +61,13 @@ func TestLoadOverride(t *testing.T) {
 
 func TestLoadInvalid(t *testing.T) {
 	cases := map[string]string{
-		"json":    `{`,
-		"simbol":  `{"symbols": ["BTC/USD"]}`,
-		"profil":  `{"profile": "tidak-ada"}`,
-		"sma":     `{"profiles": {"crypto": {"sma": [50, 20]}}}`,
-		"ema":     `{"profiles": {"crypto": {"ema_fast": 50, "ema_slow": 20}}}`,
-		"history": `{"history_days": 100}`,
+		"json":      `{`,
+		"simbol":    `{"symbols": ["BTC/USD"]}`,
+		"profil":    `{"profile": "tidak-ada"}`,
+		"sma":       `{"profiles": {"crypto": {"sma": [50, 20]}}}`,
+		"ema":       `{"profiles": {"crypto": {"ema_fast": 50, "ema_slow": 20}}}`,
+		"history":   `{"history_days": 100}`,
+		"toleransi": `{"profiles": {"crypto": {"sr_tolerance_pct": 0.5}}}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

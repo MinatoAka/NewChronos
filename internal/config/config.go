@@ -72,7 +72,7 @@ func Default() *Config {
 				EMAFast:        20,
 				EMASlow:        50,
 				SRWeeks:        52,
-				SRTolerancePct: 0.5,
+				SRTolerancePct: 2.0,
 				SeasonYears:    5,
 				CacheTTL:       5 * time.Minute,
 			},
@@ -214,8 +214,8 @@ func (c *Config) Validate() error {
 	if p.SRWeeks < 10 {
 		return fmt.Errorf("config: profil %q: sr_weeks minimal 10", p.Name)
 	}
-	if p.SRTolerancePct <= 0 || p.SRTolerancePct > 20 {
-		return fmt.Errorf("config: profil %q: sr_tolerance_pct harus 0..20", p.Name)
+	if p.SRTolerancePct < 1 || p.SRTolerancePct > 20 {
+		return fmt.Errorf("config: profil %q: sr_tolerance_pct harus 1..20", p.Name)
 	}
 	if p.SeasonYears < 1 {
 		return fmt.Errorf("config: profil %q: season_years minimal 1", p.Name)

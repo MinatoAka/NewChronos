@@ -12,7 +12,7 @@ import (
 func params(sma []int, fast, slow int) Params {
 	return Params{
 		SMAPeriods: sma, EMAFast: fast, EMASlow: slow,
-		SRWeeks: 52, SRTolerancePct: 0.5,
+		SRWeeks: 52, SRTolerancePct: 2.0,
 	}
 }
 
@@ -183,7 +183,7 @@ func TestSRBlock(t *testing.T) {
 	if res.SR.Weeks != 52 {
 		t.Errorf("lookback = %d minggu, mau 52", res.SR.Weeks)
 	}
-	if res.SR.TolerancePct != 0.5 {
+	if res.SR.TolerancePct != 2.0 {
 		t.Errorf("toleransi = %v", res.SR.TolerancePct)
 	}
 
@@ -273,5 +273,23 @@ func TestSRExpandsLookbackForSupports(t *testing.T) {
 	}
 	if support > 80 {
 		t.Errorf("support = %.0f, mau level lama ~50", support)
+	}
+}
+
+func TestSRToleranceFloor(t *testing.T) {
+	// Toleransi di bawah 1% tidak dipakai; profile loader sudah menolaknya,
+	// tapi Analyze juga menjaga batas bawah untuk pemanggil langsung.
+	closes := make([]float64, 0, 420)
+	for i := 0; i < 420; i++ {
+		closes = append(closes, 100+10*math.Sin(2*math.Pi*float64(i)/20))
+	}
+	p := params([]int{20, 50}, 20, 50)
+	p.SRTolerancePct = 0.5
+	res := Analyze(makeRows(closes), p)
+	if res.SR == nil {
+		t.Fatalf("S&R nil: %q", res.Reason.SR)
+	}
+	if res.SR.TolerancePct != minSRTolerancePct {
+		t.Errorf("toleransi = %v, mau %v", res.SR.TolerancePct, minSRTolerancePct)
 	}
 }

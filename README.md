@@ -43,7 +43,7 @@ Tanpa `config.json`, default dipakai: simbol `BTC/IDR ETH/IDR SOL/IDR`, profil
       "ema_fast": 20,
       "ema_slow": 50,
       "sr_weeks": 52,
-      "sr_tolerance_pct": 0.5,
+      "sr_tolerance_pct": 2.0,
       "season_years": 5,
       "cache_ttl_minutes": 5
     }
@@ -52,8 +52,9 @@ Tanpa `config.json`, default dipakai: simbol `BTC/IDR ETH/IDR SOL/IDR`, profil
 ```
 
 Field yang tidak disebut memakai default. File divalidasi saat start; simbol
-non-IDR dan profil yang tidak masuk akal ditolak. Salin
-[`config.example.json`](config.example.json) ke `config.json` lalu sesuaikan.
+non-IDR, profil yang tidak masuk akal, dan `sr_tolerance_pct` di bawah 1%
+ditolak. Salin [`config.example.json`](config.example.json) ke `config.json` lalu
+sesuaikan.
 
 ## Keybind TUI
 

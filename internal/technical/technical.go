@@ -32,6 +32,10 @@ const srPivotWindow = 1
 // srMaxLevels adalah jumlah level per sisi yang ditampilkan (R1/R2, S1/S2).
 const srMaxLevels = 2
 
+// minSRTolerancePct adalah batas bawah toleransi S&R. 0,5% terlalu sempit
+// untuk swing mingguan, jadi nilai di bawah 1% dinaikkan ke 1%.
+const minSRTolerancePct = 1.0
+
 // Params adalah parameter indikator dari profil aktif.
 type Params struct {
 	SMAPeriods     []int
@@ -180,7 +184,10 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*repor
 		weeks = 52
 	}
 	if tolerancePct <= 0 {
-		tolerancePct = 0.5
+		tolerancePct = 2.0
+	}
+	if tolerancePct < minSRTolerancePct {
+		tolerancePct = minSRTolerancePct
 	}
 
 	weekly, err := chronoscalc.AggregateWeekly(rows)

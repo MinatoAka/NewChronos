@@ -10,7 +10,7 @@
       "ema_fast": 20,
       "ema_slow": 50,
       "sr_weeks": 52,
-      "sr_tolerance_pct": 0.5,
+      "sr_tolerance_pct": 2.0,
       "season_years": 5,
       "cache_ttl_minutes": 5
     },
