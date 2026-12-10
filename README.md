@@ -7,7 +7,7 @@ Seasonality masih `n/a` dan menyusul di M4.
 
 - Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`.
 - Data v1: candle harian Indodax lewat endpoint chart `tradingview/history_v2?tf=1D`.
-- Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback & toleransi per profil; lookback diperluas otomatis kalau R1/R2/S1/S2 belum lengkap); hasil dari `chronos-calc/v2` dengan degradasi per blok.
+- Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback & toleransi per profil; lookback diperluas otomatis kalau R1/R2/S1/S2 belum lengkap; tiap level menampilkan jumlah sentuhan `disentuh Nx`); hasil dari `chronos-calc/v2` dengan degradasi per blok.
 - Cache: `cache.json` ber-TTL (kripto 5 menit), prune 7 hari, mode stale saat sumber gagal. Tanpa database.
 - Konten target: SMA, EMA + cross, S&R mingguan, Seasonality (mean, median, winrate, n).
 - Saham (FT Markets / Nasdaq) fase 2.
@@ -29,7 +29,8 @@ direktori kerja (bisa ditimpa dengan `--cache PATH`).
 ## Konfigurasi (opsional)
 
 Tanpa `config.json`, default dipakai: simbol `BTC/IDR ETH/IDR SOL/IDR`, profil
-`crypto 20/50/200`, TTL 5 menit, history 5 tahun. Contoh:
+`crypto 20/50/200`, TTL 5 menit, history 5 tahun. File dibaca dari `config.json`
+di direktori kerja (bisa diganti dengan `--config PATH`). Contoh:
 
 ```json
 {

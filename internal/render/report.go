@@ -250,16 +250,27 @@ func (o Options) srLines(r report.Report, w int) []string {
 			distW = n
 		}
 	}
+	touchW := 0
+	for _, lv := range r.SR.Levels {
+		if lv.Touches <= 0 {
+			continue
+		}
+		if n := lipgloss.Width(fmt.Sprintf("disentuh %dx", lv.Touches)); n > touchW {
+			touchW = n
+		}
+	}
+	// Tampilkan kolom sentuhan hanya kalau masih muat tanpa axis. Di layar
+	// sempit, ladder lebih penting daripada keterangan tambahan.
+	showTouches := touchW > 0 && w >= priceW+distW+10+touchW
 
+	reserve := 22
+	if showTouches {
+		reserve += 2 + touchW
+	}
 	axisW := 0
-	if w >= priceW+30 {
-		axisW = w - priceW - 22
-		if axisW > 22 {
-			axisW = 22
-		}
-		if axisW < 8 {
-			axisW = 8
-		}
+	if w >= priceW+reserve+8 {
+		axisW = w - priceW - reserve
+		axisW = clamp(axisW, 8, 22)
 	}
 
 	lo, hi := r.Close, r.Close
@@ -310,6 +321,9 @@ func (o Options) srLines(r report.Report, w int) []string {
 			line += "  "
 		}
 		line += padRight(Pct(lv.DistancePct, true), distW)
+		if showTouches {
+			line += "  " + fmt.Sprintf("disentuh %dx", lv.Touches)
+		}
 		out = append(out, o.st(o.Styles.Dim, line))
 	}
 	if !emitted {

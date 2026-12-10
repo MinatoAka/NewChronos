@@ -78,16 +78,16 @@ func dummySR(close float64, r rng) *SRBlock {
 		return base * (1 + pct + (float64(r.next()%40)-20)/10_000)
 	}
 	levels := []SRLevel{
-		{Price: spread(close, 0.072), Label: "R2"},
-		{Price: spread(close, 0.045), Label: "R1"},
-		{Price: spread(close, -0.061), Label: "S1"},
-		{Price: spread(close, -0.107), Label: "S2"},
+		{Price: spread(close, 0.072), Label: "R2", Touches: 2},
+		{Price: spread(close, 0.045), Label: "R1", Touches: 3},
+		{Price: spread(close, -0.061), Label: "S1", Touches: 4},
+		{Price: spread(close, -0.107), Label: "S2", Touches: 2},
 	}
 	for i := range levels {
 		levels[i].Price = math.Round(levels[i].Price)
 		levels[i].DistancePct = math.Round((levels[i].Price-close)/close*10_000) / 100
 	}
-	return &SRBlock{Weeks: 52, TolerancePct: 0.5, Levels: levels}
+	return &SRBlock{Weeks: 52, TolerancePct: 2.0, Levels: levels}
 }
 
 func dummySeason(r rng) *SeasonBlock {

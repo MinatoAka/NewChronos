@@ -41,6 +41,9 @@ type SRLevel struct {
 	Price       float64 `json:"price"`
 	Label       string  `json:"label"` // "R2", "R1", "S1", "S2"
 	DistancePct float64 `json:"distance_pct"`
+	// Touches adalah jumlah swing yang tergabung di level ini. Dipakai
+	// sebagai penanda kekuatan: makin sering disentuh, makin relevan.
+	Touches int `json:"touches"`
 }
 
 // SRBlock adalah hasil S&R mingguan.

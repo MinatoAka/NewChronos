@@ -189,6 +189,9 @@ func TestSRBlock(t *testing.T) {
 
 	var hasR, hasS bool
 	for _, lv := range res.SR.Levels {
+		if lv.Touches <= 0 {
+			t.Errorf("level tanpa jumlah sentuhan: %+v", lv)
+		}
 		switch lv.Label[0] {
 		case 'R':
 			hasR = true

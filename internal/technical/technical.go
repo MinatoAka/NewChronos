@@ -249,6 +249,7 @@ func srLevels(weekly []chronoscalc.Candle, tolerancePct float64) (*report.SRBloc
 				Price:       lv.Price,
 				Label:       fmt.Sprintf("%s%d", prefix, i+1),
 				DistancePct: math.Round(dist*100) / 100,
+				Touches:     lv.Count,
 			})
 		}
 	}

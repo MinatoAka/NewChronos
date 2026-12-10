@@ -159,3 +159,12 @@ func TestSRPriceLineInOrder(t *testing.T) {
 		t.Fatalf("urutan = %v, mau %v", order, want)
 	}
 }
+
+func TestSRLadderShowsTouches(t *testing.T) {
+	out := String(dummy(t), Options{Width: 100, ASCII: true})
+	for _, want := range []string{"disentuh 2x", "disentuh 3x", "disentuh 4x"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output tidak memuat %q", want)
+		}
+	}
+}
