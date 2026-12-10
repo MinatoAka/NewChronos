@@ -22,6 +22,16 @@ const CrossFreshDays = 5
 // minSRWeeks adalah batas minimum library SupportResistance.
 const minSRWeeks = 10
 
+// srPivotWindow adalah jumlah minggu di kiri/kanan sebuah candle supaya
+// dianggap swing. Library memakai 2, tapi karena kita sudah memberi candle
+// mingguan, window 2 membuat dua minggu terakhir tidak pernah jadi pivot —
+// justru di situ low terbaru sering berada. Window 1 tetap butuh konfirmasi
+// satu minggu di kedua sisi.
+const srPivotWindow = 1
+
+// srMaxLevels adalah jumlah level per sisi yang ditampilkan (R1/R2, S1/S2).
+const srMaxLevels = 2
+
 // Params adalah parameter indikator dari profil aktif.
 type Params struct {
 	SMAPeriods     []int
@@ -177,23 +187,44 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*repor
 	if err != nil {
 		return nil, describe(err)
 	}
-	// Batasi lookback sesuai profil; library sendiri tidak punya opsi lookback.
-	if len(weekly) > weeks {
-		weekly = weekly[len(weekly)-weeks:]
-	}
 	if len(weekly) < minSRWeeks {
 		return nil, fmt.Sprintf("butuh minimal %d minggu (ada %d)", minSRWeeks, len(weekly))
 	}
 
-	// SupportResistance menerima candle harian dan mengagregasi sendiri, tapi
-	// candle mingguan juga valid (weekStart tidak berubah) dan membuat
-	// WeeksCount tepat sama dengan lookback yang dipilih.
+	// Pakai lookback profil dulu supaya level tetap dekat secara waktu.
+	lookback := weeks
+	if lookback > len(weekly) {
+		lookback = len(weekly)
+	}
+	block, err := srLevels(weekly[len(weekly)-lookback:], tolerancePct)
+	if err != nil {
+		return nil, describe(err)
+	}
+
+	// Kalau salah satu sisi belum punya dua level, coba seluruh riwayat.
+	// Ini yang membuat S1/S2 tetap muncul saat harga berada di low 52 minggu:
+	// low terbaru belum tentu pivot, sedangkan low lama tetap valid sebagai
+	// support. Lookback efektif dilaporkan di SRBlock.Weeks.
+	if lookback < len(weekly) && !srComplete(block) {
+		if full, ferr := srLevels(weekly, tolerancePct); ferr == nil && len(full.Levels) > len(block.Levels) {
+			block = full
+		}
+	}
+	return block, ""
+}
+
+// srLevels memetakan hasil library ke model report. Input harus sudah berupa
+// candle mingguan; SupportResistance akan mengagregasinya lagi tanpa perubahan
+// tanggal karena semuanya sudah hari Senin.
+func srLevels(weekly []chronoscalc.Candle, tolerancePct float64) (*report.SRBlock, error) {
 	res, err := chronoscalc.SupportResistance(weekly, chronoscalc.SROptions{
 		TolerancePct: tolerancePct / 100,
+		Window:       srPivotWindow,
+		MaxLevels:    srMaxLevels,
 		MinWeeks:     minSRWeeks,
 	})
 	if err != nil {
-		return nil, describe(err)
+		return nil, err
 	}
 
 	block := &report.SRBlock{
@@ -216,7 +247,20 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*repor
 	}
 	add(res.Resistances, "R")
 	add(res.Supports, "S")
-	return block, ""
+	return block, nil
+}
+
+// srComplete true kalau kedua sisi sudah punya dua level.
+func srComplete(block *report.SRBlock) bool {
+	var r, s int
+	for _, lv := range block.Levels {
+		if strings.HasPrefix(lv.Label, "R") {
+			r++
+		} else {
+			s++
+		}
+	}
+	return r >= srMaxLevels && s >= srMaxLevels
 }
 
 func notEnough(need, have int) string {

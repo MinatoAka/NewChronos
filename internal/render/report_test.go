@@ -132,3 +132,30 @@ func TestASCIIStringCoversNotes(t *testing.T) {
 		t.Errorf("ASCIIString = %q", got)
 	}
 }
+
+func TestSRPriceLineInOrder(t *testing.T) {
+	rep := dummy(t)
+	rep.Close = 100
+	rep.SR = &report.SRBlock{
+		Weeks: 52, TolerancePct: 0.5,
+		Levels: []report.SRLevel{
+			{Price: 120, Label: "R1", DistancePct: 20},
+			{Price: 80, Label: "S1", DistancePct: -20},
+			{Price: 70, Label: "S2", DistancePct: -30},
+		},
+	}
+	rep.SRReason = ""
+
+	var order []string
+	for _, ln := range Lines(rep, Options{Width: 80, ASCII: true}) {
+		for _, tag := range []string{"R1", "harga", "S1", "S2"} {
+			if strings.Contains(ln, tag) {
+				order = append(order, tag)
+			}
+		}
+	}
+	want := []string{"R1", "harga", "S1", "S2"}
+	if strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("urutan = %v, mau %v", order, want)
+	}
+}

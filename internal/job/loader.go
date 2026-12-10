@@ -180,6 +180,12 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 		}
 	}
 	notes = append(notes, "seasonality menyusul di M4")
+	if ta.SR != nil && ta.SR.Weeks > l.profile.SRWeeks {
+		notes = append(notes, fmt.Sprintf(
+			"S&R: lookback profil %d minggu belum lengkap, dipakai seluruh riwayat (%d minggu)",
+			l.profile.SRWeeks, ta.SR.Weeks,
+		))
+	}
 
 	return report.Report{
 		Symbol:       sym,

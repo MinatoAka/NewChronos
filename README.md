@@ -7,7 +7,7 @@ Seasonality masih `n/a` dan menyusul di M4.
 
 - Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`.
 - Data v1: candle harian Indodax lewat endpoint chart `tradingview/history_v2?tf=1D`.
-- Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback & toleransi per profil); hasil dari `chronos-calc/v2` dengan degradasi per blok.
+- Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback & toleransi per profil; lookback diperluas otomatis kalau R1/R2/S1/S2 belum lengkap); hasil dari `chronos-calc/v2` dengan degradasi per blok.
 - Cache: `cache.json` ber-TTL (kripto 5 menit), prune 7 hari, mode stale saat sumber gagal. Tanpa database.
 - Konten target: SMA, EMA + cross, S&R mingguan, Seasonality (mean, median, winrate, n).
 - Saham (FT Markets / Nasdaq) fase 2.

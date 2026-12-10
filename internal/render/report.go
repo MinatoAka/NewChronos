@@ -286,7 +286,24 @@ func (o Options) srLines(r report.Report, w int) []string {
 	if o.ASCII {
 		mk = "*"
 	}
+	priceLine := func() string {
+		line := "  " + padLeft(Money(r.Close), priceW) + "  " + o.st(o.Styles.Accent, "▸ ") + "  "
+		if axisW > 0 {
+			line += o.st(o.Styles.Accent, axis(axisW, pos(r.Close), "◆", o.ASCII))
+			line += "  "
+		}
+		line += o.st(o.Styles.Accent, "harga")
+		return line
+	}
+	// Sisipkan garis harga di urutan yang benar: setelah level di atas harga,
+	// sebelum level di bawah harga. Dulu semua level selalu di atas close,
+	// jadi menaruhnya di akhir tidak terlihat salah.
+	emitted := false
 	for _, lv := range sorted {
+		if !emitted && lv.Price <= r.Close {
+			out = append(out, priceLine())
+			emitted = true
+		}
 		line := "  " + padLeft(Money(lv.Price), priceW) + "  " + lv.Label + "  "
 		if axisW > 0 {
 			line += axis(axisW, pos(lv.Price), mk, o.ASCII)
@@ -295,14 +312,9 @@ func (o Options) srLines(r report.Report, w int) []string {
 		line += padRight(Pct(lv.DistancePct, true), distW)
 		out = append(out, o.st(o.Styles.Dim, line))
 	}
-
-	priceLine := "  " + padLeft(Money(r.Close), priceW) + "  " + o.st(o.Styles.Accent, "▸ ") + "  "
-	if axisW > 0 {
-		priceLine += o.st(o.Styles.Accent, axis(axisW, pos(r.Close), "◆", o.ASCII))
-		priceLine += "  "
+	if !emitted {
+		out = append(out, priceLine())
 	}
-	priceLine += o.st(o.Styles.Accent, "harga")
-	out = append(out, priceLine)
 	return out
 }
 
