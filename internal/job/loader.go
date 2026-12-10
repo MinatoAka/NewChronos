@@ -169,18 +169,19 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 		SRWeeks:               l.profile.SRWeeks,
 		SRTolerancePct:        l.profile.SRTolerancePct,
 		SRClusterTolerancePct: l.profile.SRClusterTolerancePct,
+		SeasonYears:           l.profile.SeasonYears,
 	})
 	for _, reason := range []struct{ label, text string }{
 		{"SMA", ta.Reason.SMA},
 		{"EMA", ta.Reason.EMA},
 		{"Cross", ta.Reason.Cross},
 		{"S&R", ta.Reason.SR},
+		{"Seasonality", ta.Reason.Season},
 	} {
 		if reason.text != "" {
 			notes = append(notes, reason.label+": "+reason.text)
 		}
 	}
-	notes = append(notes, "seasonality menyusul di M4")
 	if ta.SR != nil && ta.SR.Weeks > l.profile.SRWeeks {
 		notes = append(notes, fmt.Sprintf(
 			"S&R: lookback profil %d minggu belum lengkap, dipakai seluruh riwayat (%d minggu)",
@@ -201,11 +202,13 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 		EMA:          ta.EMA,
 		Cross:        ta.Cross,
 		SR:           ta.SR,
+		Season:       ta.Season,
+		Insight:      report.BuildInsight(ta.Season),
 		SMAReason:    ta.Reason.SMA,
 		EMAReason:    ta.Reason.EMA,
 		CrossReason:  ta.Reason.Cross,
 		SRReason:     ta.Reason.SR,
-		SeasonReason: "belum aktif",
+		SeasonReason: ta.Reason.Season,
 		Notes:        notes,
 	}
 }

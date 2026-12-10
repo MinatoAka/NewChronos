@@ -103,8 +103,8 @@ func TestLoadFetchThenCache(t *testing.T) {
 	if rep.EMA != nil || rep.Cross != nil || rep.SR != nil {
 		t.Errorf("EMA/Cross/S&R harus nil: %+v %+v %+v", rep.EMA, rep.Cross, rep.SR)
 	}
-	if rep.SeasonReason != "belum aktif" {
-		t.Errorf("seasonality M4 harus ditandai: %+v", rep)
+	if rep.Season != nil || rep.SeasonReason == "" {
+		t.Errorf("seasonality harus n/a dengan alasan: %+v", rep)
 	}
 	if len(rep.Notes) == 0 || !strings.Contains(strings.Join(rep.Notes, " "), "2 candle harian") {
 		t.Errorf("catatan = %v", rep.Notes)
@@ -182,12 +182,18 @@ func TestLoadWithIndicators(t *testing.T) {
 	if len(rep.SR.Levels) == 0 {
 		t.Error("S&R tanpa level")
 	}
-	if rep.SeasonReason != "belum aktif" {
-		t.Errorf("seasonality harus n/a di M3: %+v", rep)
+	if rep.Season == nil || rep.Season.Months == 0 || len(rep.Season.Rows) == 0 {
+		t.Fatalf("seasonality harus terisi: %+v", rep.Season)
+	}
+	if rep.SeasonReason != "" {
+		t.Errorf("seasonality sukses tapi ada alasan: %q", rep.SeasonReason)
+	}
+	if !rep.Insight.HasBest || !rep.Insight.HasWorst || !rep.Insight.HasSteady {
+		t.Errorf("insight seasonality belum lengkap: %+v", rep.Insight)
 	}
 	joined := strings.Join(rep.Notes, " ")
-	if strings.Contains(joined, "M3") || !strings.Contains(joined, "seasonality menyusul di M4") {
-		t.Errorf("catatan milestone salah: %v", rep.Notes)
+	if strings.Contains(joined, "M3") || strings.Contains(joined, "menyusul") {
+		t.Errorf("catatan milestone lama masih ada: %v", rep.Notes)
 	}
 	if !strings.Contains(rep.Profile, "ema 20/50") {
 		t.Errorf("profil = %q", rep.Profile)

@@ -12,7 +12,7 @@ import (
 func params(sma []int, fast, slow int) Params {
 	return Params{
 		SMAPeriods: sma, EMAFast: fast, EMASlow: slow,
-		SRWeeks: 52, SRTolerancePct: 2.0, SRClusterTolerancePct: 2.0,
+		SRWeeks: 52, SRTolerancePct: 2.0, SRClusterTolerancePct: 2.0, SeasonYears: 5,
 	}
 }
 
@@ -314,5 +314,100 @@ func TestSRClusterToleranceIndependent(t *testing.T) {
 	}
 	if res.SR.TolerancePct != 1.0 || res.SR.ClusterTolerancePct != 5.0 {
 		t.Errorf("toleransi/cluster = %v/%v, mau 1/5", res.SR.TolerancePct, res.SR.ClusterTolerancePct)
+	}
+}
+
+func TestSeasonBlock(t *testing.T) {
+	// 5 tahun data dengan pola musiman + tren kecil.
+	closes := make([]float64, 0, 1900)
+	for i := 0; i < 1900; i++ {
+		closes = append(closes, 100+5*math.Sin(2*math.Pi*float64(i)/30)+float64(i)*0.02)
+	}
+	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
+	if res.Season == nil {
+		t.Fatalf("seasonality nil: %q", res.Reason.Season)
+	}
+	if res.Season.Years != 5 {
+		t.Errorf("years = %d, mau 5", res.Season.Years)
+	}
+	if res.Season.Months < 55 || res.Season.Months > 60 {
+		t.Errorf("months = %d, mau 55..60", res.Season.Months)
+	}
+	if len(res.Season.Rows) != 12 {
+		t.Errorf("rows = %d, mau 12 bulan", len(res.Season.Rows))
+	}
+	for _, row := range res.Season.Rows {
+		if row.N < 4 {
+			t.Errorf("bulan %v n=%d, mau >=4", row.Month, row.N)
+		}
+		if row.Winrate < 0 || row.Winrate > 100 {
+			t.Errorf("winrate bulan %v = %v, mau 0..100", row.Month, row.Winrate)
+		}
+		if math.Abs(row.Mean) > 50 || math.Abs(row.Median) > 50 {
+			t.Errorf("return bulan %v tidak wajar: %+v", row.Month, row)
+		}
+	}
+}
+
+func TestSeasonNotEnough(t *testing.T) {
+	res := Analyze(makeRows(trendCloses(100, 100, 1)), params([]int{20, 50}, 20, 50))
+	if res.Season != nil {
+		t.Fatalf("seasonality harus nil: %+v", res.Season)
+	}
+	if !strings.Contains(res.Reason.Season, "365") {
+		t.Errorf("alasan = %q", res.Reason.Season)
+	}
+}
+
+func TestSeasonTrimmedToYears(t *testing.T) {
+	// 10 tahun data harus dipangkas ke 5 tahun terakhir.
+	closes := make([]float64, 0, 3700)
+	for i := 0; i < 3700; i++ {
+		closes = append(closes, 100+5*math.Sin(2*math.Pi*float64(i)/30))
+	}
+	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
+	if res.Season == nil {
+		t.Fatalf("seasonality nil: %q", res.Reason.Season)
+	}
+	if res.Season.Months > 60 {
+		t.Errorf("months = %d, harus <= 60 setelah dipangkas", res.Season.Months)
+	}
+}
+
+func TestTrimSeasonYearsKeepsBaseMonth(t *testing.T) {
+	// Kasus nyata BTC: data mulai 11 Nov 2021 dan berakhir 10 Des 2026.
+	// Bulan dasar harus November 2021, bukan Desember (bug AddDate dari
+	// tanggal 31).
+	rows := []chronoscalc.Candle{
+		{Date: "2021-11-11", Close: 100},
+		{Date: "2026-11-30", Close: 110},
+		{Date: "2026-12-10", Close: 120},
+	}
+	got := trimSeasonYears(rows, 5)
+	if len(got) != len(rows) || got[0].Date != "2021-11-11" {
+		t.Fatalf("trim = %+v, mau mulai 2021-11-11", got)
+	}
+}
+
+func TestSeasonCountsSixtyMonths(t *testing.T) {
+	// 5 tahun penuh + bulan berjalan: November 2021 masih punya close akhir
+	// bulan, jadi harus ada 60 return bulanan (Des 2021 s/d Nov 2026).
+	start := time.Date(2021, 11, 11, 0, 0, 0, 0, time.UTC)
+	rows := make([]chronoscalc.Candle, 0, 1856)
+	for d := start; !d.After(time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)); d = d.AddDate(0, 0, 1) {
+		rows = append(rows, chronoscalc.Candle{
+			Date: d.Format(chronoscalc.DateLayout), Pair: "TESTIDR",
+			Open: 100, High: 200, Low: 1, Close: 100 + float64(d.Day()), Volume: 1,
+		})
+	}
+	res := Analyze(rows, params([]int{20, 50}, 20, 50))
+	if res.Season == nil {
+		t.Fatalf("seasonality nil: %q", res.Reason.Season)
+	}
+	if res.Season.Months != 60 {
+		t.Errorf("months = %d, mau 60", res.Season.Months)
+	}
+	if res.Season.Years != 5 {
+		t.Errorf("years = %d, mau 5", res.Season.Years)
 	}
 }

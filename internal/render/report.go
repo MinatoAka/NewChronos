@@ -353,11 +353,15 @@ func axis(width, at int, marker string, ascii bool) string {
 
 func (o Options) seasonLines(r report.Report, w int) []string {
 	if r.Season == nil || len(r.Season.Rows) == 0 {
-		reason := o.reason(r.SeasonReason, "butuh >=12 bulan")
+		reason := o.reason(r.SeasonReason, "butuh >=365 candle")
 		return append(o.heading("Seasonality", w),
 			o.wrapStyled("  n/a ("+reason+")", w, o.Styles.Dim)...)
 	}
-	head := fmt.Sprintf("Seasonality · %d tahun · %d bulan", r.Season.Years, len(r.Season.Rows))
+	months := r.Season.Months
+	if months == 0 {
+		months = len(r.Season.Rows)
+	}
+	head := fmt.Sprintf("Seasonality · %d tahun · %d bulan", r.Season.Years, months)
 	out := o.heading(head, w)
 
 	maxAbs := 0.0

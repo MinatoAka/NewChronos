@@ -66,7 +66,7 @@ func TestBlocksDegrade(t *testing.T) {
 		"S&R mingguan",
 		"n/a (butuh >=10 minggu)",
 		"Seasonality",
-		"n/a (butuh >=12 bulan)",
+		"n/a (butuh >=365 candle)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output tidak memuat %q:\n%s", want, out)

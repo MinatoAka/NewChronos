@@ -10,6 +10,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
 
@@ -44,6 +45,7 @@ type Params struct {
 	SRWeeks               int
 	SRTolerancePct        float64 // jarak minimum level dari harga, persen
 	SRClusterTolerancePct float64 // lebar penggabungan swing, persen
+	SeasonYears           int
 }
 
 // Result adalah blok indikator siap dimasukkan ke report.Report.
@@ -53,17 +55,19 @@ type Result struct {
 	EMA    *report.EMAState
 	Cross  *report.CrossState
 	SR     *report.SRBlock
+	Season *report.SeasonBlock
 	Reason struct {
-		SMA   string
-		EMA   string
-		Cross string
-		SR    string
+		SMA    string
+		EMA    string
+		Cross  string
+		SR     string
+		Season string
 	}
 }
 
-// Analyze menghitung SMA per periode, tren EMA, cross harga vs EMA, dan S&R
-// mingguan. smaPeriods diambil dari profil, jadi tidak memakai SMATrend yang
-// hardcoded.
+// Analyze menghitung SMA per periode, tren EMA, cross harga vs EMA, S&R
+// mingguan, dan seasonality bulanan. Periode diambil dari profil, jadi tidak
+// memakai SMATrend yang hardcoded.
 func Analyze(rows []chronoscalc.Candle, p Params) Result {
 	var res Result
 	norm := prepare(rows)
@@ -76,6 +80,7 @@ func Analyze(rows []chronoscalc.Candle, p Params) Result {
 	res.EMA, res.Reason.EMA = emaBlock(norm, p.EMAFast, p.EMASlow)
 	res.Cross, res.Reason.Cross = crossBlock(norm, p.EMAFast)
 	res.SR, res.Reason.SR = srBlock(norm, p.SRWeeks, p.SRTolerancePct, p.SRClusterTolerancePct)
+	res.Season, res.Reason.Season = seasonBlock(norm, p.SeasonYears)
 	return res
 }
 
@@ -278,6 +283,85 @@ func srComplete(block *report.SRBlock) bool {
 		}
 	}
 	return r >= srMaxLevels && s >= srMaxLevels
+}
+
+// seasonBlock menghitung return bulanan dari maksimum years tahun terakhir.
+// Nilai library masih fraksi (0,082), sedangkan model report memakai persen
+// (8,2), jadi mean/median/winrate dikonversi di sini.
+func seasonBlock(rows []chronoscalc.Candle, years int) (*report.SeasonBlock, string) {
+	if years <= 0 {
+		years = 5
+	}
+	res, err := chronoscalc.Seasonality(trimSeasonYears(rows, years))
+	if err != nil {
+		return nil, describe(err)
+	}
+
+	block := &report.SeasonBlock{
+		Months: res.MonthsTotal,
+		Rows:   make([]report.SeasonRow, 0, 12),
+	}
+	for _, r := range res.Matrix {
+		if r.N == 0 {
+			continue
+		}
+		row := report.SeasonRow{Month: time.Month(r.Month), N: r.N}
+		if r.Mean != nil {
+			row.Mean = toPercent(*r.Mean)
+		}
+		if r.Median != nil {
+			row.Median = toPercent(*r.Median)
+		}
+		if r.Winrate != nil {
+			row.Winrate = toPercent(*r.Winrate)
+		}
+		block.Rows = append(block.Rows, row)
+	}
+	if len(block.Rows) == 0 {
+		return nil, "tidak ada bulan dengan return"
+	}
+
+	block.Years = int(math.Round(float64(block.Months) / 12))
+	if block.Years < 1 {
+		block.Years = 1
+	}
+	return block, ""
+}
+
+// trimSeasonYears menyisakan candle mulai bulan dasar N tahun terakhir. Satu
+// bulan dasar ikut diambil supaya return bulan pertama tetap punya close
+// pembanding; bulan berjalan yang belum selesai akan dibuang library.
+func trimSeasonYears(rows []chronoscalc.Candle, years int) []chronoscalc.Candle {
+	if len(rows) == 0 {
+		return rows
+	}
+	last, err := time.Parse(chronoscalc.DateLayout, rows[len(rows)-1].Date)
+	if err != nil {
+		return rows
+	}
+	monthEnd := time.Date(last.Year(), last.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+	fullEnd := monthEnd
+	if last.Before(monthEnd) {
+		// Akhir bulan sebelumnya. Jangan pakai monthEnd.AddDate(0, -1, 0):
+		// dari 31 Desember hasilnya 1 Desember (tanggal meluber), bukan
+		// 30 November, sehingga satu bulan penuh ikut terbuang.
+		fullEnd = time.Date(last.Year(), last.Month(), 0, 0, 0, 0, 0, time.UTC)
+	}
+	base := time.Date(fullEnd.Year(), fullEnd.Month(), 1, 0, 0, 0, 0, time.UTC).
+		AddDate(0, -years*12, 0)
+	start := base.Format(chronoscalc.DateLayout)
+
+	for i, c := range rows {
+		if c.Date >= start {
+			return rows[i:]
+		}
+	}
+	return nil
+}
+
+// toPercent mengubah fraksi return (0,082) menjadi persen (8,2).
+func toPercent(v float64) float64 {
+	return math.Round(v*100*100) / 100
 }
 
 func notEnough(need, have int) string {

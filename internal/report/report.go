@@ -67,8 +67,9 @@ type SeasonRow struct {
 
 // SeasonBlock adalah seasonality bulanan.
 type SeasonBlock struct {
-	Years int         `json:"years"`
-	Rows  []SeasonRow `json:"rows"`
+	Years  int         `json:"years"`
+	Months int         `json:"months"` // jumlah return bulanan yang dihitung
+	Rows   []SeasonRow `json:"rows"`
 }
 
 // Insight adalah rangkuman seasonality. Flag Has* menandai apakah metriknya
