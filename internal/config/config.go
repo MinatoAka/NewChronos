@@ -17,14 +17,15 @@ import (
 
 // Profile adalah parameter indikator per jenis pasar.
 type Profile struct {
-	Name           string
-	SMA            []int
-	EMAFast        int
-	EMASlow        int
-	SRWeeks        int
-	SRTolerancePct float64
-	SeasonYears    int
-	CacheTTL       time.Duration
+	Name                  string
+	SMA                   []int
+	EMAFast               int
+	EMASlow               int
+	SRWeeks               int
+	SRTolerancePct        float64 // jarak minimum level dari harga (%)
+	SRClusterTolerancePct float64 // lebar penggabungan swing berdekatan (%)
+	SeasonYears           int
+	CacheTTL              time.Duration
 }
 
 // Config adalah konfigurasi runtime NewChronos.
@@ -47,13 +48,14 @@ type rawConfig struct {
 }
 
 type rawProfile struct {
-	SMA             []int   `json:"sma"`
-	EMAFast         int     `json:"ema_fast"`
-	EMASlow         int     `json:"ema_slow"`
-	SRWeeks         int     `json:"sr_weeks"`
-	SRTolerancePct  float64 `json:"sr_tolerance_pct"`
-	SeasonYears     int     `json:"season_years"`
-	CacheTTLMinutes int     `json:"cache_ttl_minutes"`
+	SMA                   []int    `json:"sma"`
+	EMAFast               int      `json:"ema_fast"`
+	EMASlow               int      `json:"ema_slow"`
+	SRWeeks               int      `json:"sr_weeks"`
+	SRTolerancePct        float64  `json:"sr_tolerance_pct"`
+	SRClusterTolerancePct *float64 `json:"sr_cluster_tolerance_pct"`
+	SeasonYears           int      `json:"season_years"`
+	CacheTTLMinutes       int      `json:"cache_ttl_minutes"`
 }
 
 // Default mengembalikan konfigurasi v1. Profil stock sudah disiapkan untuk
@@ -67,24 +69,26 @@ func Default() *Config {
 		HistoryDays: 5*365 + 30,
 		Profiles: map[string]Profile{
 			"crypto": {
-				Name:           "crypto",
-				SMA:            []int{20, 50, 200},
-				EMAFast:        20,
-				EMASlow:        50,
-				SRWeeks:        52,
-				SRTolerancePct: 2.0,
-				SeasonYears:    5,
-				CacheTTL:       5 * time.Minute,
+				Name:                  "crypto",
+				SMA:                   []int{20, 50, 200},
+				EMAFast:               20,
+				EMASlow:               50,
+				SRWeeks:               52,
+				SRTolerancePct:        2.0,
+				SRClusterTolerancePct: 2.0,
+				SeasonYears:           5,
+				CacheTTL:              5 * time.Minute,
 			},
 			"stock": {
-				Name:           "stock",
-				SMA:            []int{20, 50, 200},
-				EMAFast:        20,
-				EMASlow:        50,
-				SRWeeks:        52,
-				SRTolerancePct: 1.0,
-				SeasonYears:    5,
-				CacheTTL:       time.Hour,
+				Name:                  "stock",
+				SMA:                   []int{20, 50, 200},
+				EMAFast:               20,
+				EMASlow:               50,
+				SRWeeks:               52,
+				SRTolerancePct:        1.0,
+				SRClusterTolerancePct: 1.0,
+				SeasonYears:           5,
+				CacheTTL:              time.Hour,
 			},
 		},
 	}
@@ -154,6 +158,13 @@ func merge(cfg *Config, raw rawConfig) {
 		if rp.SRTolerancePct > 0 {
 			p.SRTolerancePct = rp.SRTolerancePct
 		}
+		if rp.SRClusterTolerancePct != nil {
+			p.SRClusterTolerancePct = *rp.SRClusterTolerancePct
+		} else if rp.SRTolerancePct > 0 {
+			// Config lama hanya punya sr_tolerance_pct: pertahankan perilaku
+			// satu angka untuk jarak minimum sekaligus lebar cluster.
+			p.SRClusterTolerancePct = rp.SRTolerancePct
+		}
 		if rp.SeasonYears > 0 {
 			p.SeasonYears = rp.SeasonYears
 		}
@@ -216,6 +227,9 @@ func (c *Config) Validate() error {
 	}
 	if p.SRTolerancePct < 1 || p.SRTolerancePct > 20 {
 		return fmt.Errorf("config: profil %q: sr_tolerance_pct harus 1..20", p.Name)
+	}
+	if p.SRClusterTolerancePct < 1 || p.SRClusterTolerancePct > 20 {
+		return fmt.Errorf("config: profil %q: sr_cluster_tolerance_pct harus 1..20", p.Name)
 	}
 	if p.SeasonYears < 1 {
 		return fmt.Errorf("config: profil %q: season_years minimal 1", p.Name)

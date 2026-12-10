@@ -163,11 +163,12 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 
 	// Indikator dihitung dari candle yang sama; blok yang gagal tetap n/a.
 	ta := technical.Analyze(rows, technical.Params{
-		SMAPeriods:     l.profile.SMA,
-		EMAFast:        l.profile.EMAFast,
-		EMASlow:        l.profile.EMASlow,
-		SRWeeks:        l.profile.SRWeeks,
-		SRTolerancePct: l.profile.SRTolerancePct,
+		SMAPeriods:            l.profile.SMA,
+		EMAFast:               l.profile.EMAFast,
+		EMASlow:               l.profile.EMASlow,
+		SRWeeks:               l.profile.SRWeeks,
+		SRTolerancePct:        l.profile.SRTolerancePct,
+		SRClusterTolerancePct: l.profile.SRClusterTolerancePct,
 	})
 	for _, reason := range []struct{ label, text string }{
 		{"SMA", ta.Reason.SMA},

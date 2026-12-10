@@ -87,7 +87,7 @@ func dummySR(close float64, r rng) *SRBlock {
 		levels[i].Price = math.Round(levels[i].Price)
 		levels[i].DistancePct = math.Round((levels[i].Price-close)/close*10_000) / 100
 	}
-	return &SRBlock{Weeks: 52, TolerancePct: 2.0, Levels: levels}
+	return &SRBlock{Weeks: 52, TolerancePct: 2.0, ClusterTolerancePct: 2.0, Levels: levels}
 }
 
 func dummySeason(r rng) *SeasonBlock {

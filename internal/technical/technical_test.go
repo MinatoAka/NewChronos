@@ -12,7 +12,7 @@ import (
 func params(sma []int, fast, slow int) Params {
 	return Params{
 		SMAPeriods: sma, EMAFast: fast, EMASlow: slow,
-		SRWeeks: 52, SRTolerancePct: 2.0,
+		SRWeeks: 52, SRTolerancePct: 2.0, SRClusterTolerancePct: 2.0,
 	}
 }
 
@@ -186,6 +186,9 @@ func TestSRBlock(t *testing.T) {
 	if res.SR.TolerancePct != 2.0 {
 		t.Errorf("toleransi = %v", res.SR.TolerancePct)
 	}
+	if res.SR.ClusterTolerancePct != 2.0 {
+		t.Errorf("cluster tolerance = %v", res.SR.ClusterTolerancePct)
+	}
 
 	var hasR, hasS bool
 	for _, lv := range res.SR.Levels {
@@ -294,5 +297,22 @@ func TestSRToleranceFloor(t *testing.T) {
 	}
 	if res.SR.TolerancePct != minSRTolerancePct {
 		t.Errorf("toleransi = %v, mau %v", res.SR.TolerancePct, minSRTolerancePct)
+	}
+}
+
+func TestSRClusterToleranceIndependent(t *testing.T) {
+	closes := make([]float64, 0, 420)
+	for i := 0; i < 420; i++ {
+		closes = append(closes, 100+10*math.Sin(2*math.Pi*float64(i)/20))
+	}
+	p := params([]int{20, 50}, 20, 50)
+	p.SRTolerancePct = 1.0
+	p.SRClusterTolerancePct = 5.0
+	res := Analyze(makeRows(closes), p)
+	if res.SR == nil {
+		t.Fatalf("S&R nil: %q", res.Reason.SR)
+	}
+	if res.SR.TolerancePct != 1.0 || res.SR.ClusterTolerancePct != 5.0 {
+		t.Errorf("toleransi/cluster = %v/%v, mau 1/5", res.SR.TolerancePct, res.SR.ClusterTolerancePct)
 	}
 }

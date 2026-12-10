@@ -162,7 +162,7 @@ func TestSRPriceLineInOrder(t *testing.T) {
 
 func TestSRLadderShowsTouches(t *testing.T) {
 	out := String(dummy(t), Options{Width: 100, ASCII: true})
-	for _, want := range []string{"disentuh 2x", "disentuh 3x", "disentuh 4x"} {
+	for _, want := range []string{"cluster 2,0%", "disentuh 2x", "disentuh 3x", "disentuh 4x"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output tidak memuat %q", want)
 		}

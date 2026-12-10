@@ -7,3 +7,6 @@ newchronos_*.json
 
 # runtime cache (M1)
 /cache.json
+
+# config lokal (opsional)
+/config.json

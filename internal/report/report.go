@@ -48,9 +48,12 @@ type SRLevel struct {
 
 // SRBlock adalah hasil S&R mingguan.
 type SRBlock struct {
-	Weeks        int       `json:"weeks"`
-	TolerancePct float64   `json:"tolerance_pct"`
-	Levels       []SRLevel `json:"levels"`
+	Weeks int `json:"weeks"`
+	// TolerancePct adalah jarak minimum level dari harga (%).
+	TolerancePct float64 `json:"tolerance_pct"`
+	// ClusterTolerancePct adalah lebar penggabungan swing berdekatan (%).
+	ClusterTolerancePct float64   `json:"cluster_tolerance_pct"`
+	Levels              []SRLevel `json:"levels"`
 }
 
 // SeasonRow adalah satu bulan pada seasonality.

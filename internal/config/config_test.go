@@ -18,6 +18,9 @@ func TestDefaultValid(t *testing.T) {
 	if got := cfg.Active().SRTolerancePct; got != 2.0 {
 		t.Errorf("toleransi S&R default = %v, mau 2.0", got)
 	}
+	if got := cfg.Active().SRClusterTolerancePct; got != 2.0 {
+		t.Errorf("cluster tolerance default = %v, mau 2.0", got)
+	}
 }
 
 func TestLoadMissingUsesDefault(t *testing.T) {
@@ -38,7 +41,7 @@ func TestLoadOverride(t *testing.T) {
 		"profile": "crypto",
 		"history_days": 2000,
 		"profiles": {"crypto": {"sma": [10, 30, 90], "ema_fast": 10, "ema_slow": 30,
-			"sr_tolerance_pct": 1.25, "cache_ttl_minutes": 2}}
+			"sr_tolerance_pct": 1.25, "sr_cluster_tolerance_pct": 3.5, "cache_ttl_minutes": 2}}
 	}`), 0o644)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +54,7 @@ func TestLoadOverride(t *testing.T) {
 	if cfg.CachePath != "data/c.json" || len(cfg.Symbols) != 2 {
 		t.Errorf("override dasar gagal: %+v", cfg)
 	}
-	if len(p.SMA) != 3 || p.EMAFast != 10 || p.EMASlow != 30 || p.SRTolerancePct != 1.25 {
+	if len(p.SMA) != 3 || p.EMAFast != 10 || p.EMASlow != 30 || p.SRTolerancePct != 1.25 || p.SRClusterTolerancePct != 3.5 {
 		t.Errorf("override profil gagal: %+v", p)
 	}
 	if p.SRWeeks != 52 || p.SeasonYears != 5 {
@@ -68,6 +71,7 @@ func TestLoadInvalid(t *testing.T) {
 		"ema":       `{"profiles": {"crypto": {"ema_fast": 50, "ema_slow": 20}}}`,
 		"history":   `{"history_days": 100}`,
 		"toleransi": `{"profiles": {"crypto": {"sr_tolerance_pct": 0.5}}}`,
+		"cluster":   `{"profiles": {"crypto": {"sr_cluster_tolerance_pct": 0.5}}}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -81,5 +85,25 @@ func TestLoadInvalid(t *testing.T) {
 				t.Errorf("error kurang jelas: %v", err)
 			}
 		})
+	}
+}
+
+func TestLoadLegacyToleranceOnly(t *testing.T) {
+	// Config lama tanpa sr_cluster_tolerance_pct harus tetap memakai satu
+	// angka untuk jarak minimum dan lebar cluster.
+	path := filepath.Join(t.TempDir(), "config.json")
+	err := os.WriteFile(path, []byte(`{
+		"profiles": {"crypto": {"sr_tolerance_pct": 1.25}}
+	}`), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := cfg.Active()
+	if p.SRClusterTolerancePct != 1.25 {
+		t.Errorf("cluster = %v, harus mengikuti toleransi 1.25", p.SRClusterTolerancePct)
 	}
 }

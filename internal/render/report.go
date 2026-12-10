@@ -233,6 +233,9 @@ func (o Options) srLines(r report.Report, w int) []string {
 		return append(o.heading(head, w), o.wrapStyled("  n/a ("+reason+")", w, o.Styles.Dim)...)
 	}
 	head += fmt.Sprintf(" · %d minggu · tol %s", r.SR.Weeks, Pct(r.SR.TolerancePct, false))
+	if r.SR.ClusterTolerancePct > 0 {
+		head += " · cluster " + Pct(r.SR.ClusterTolerancePct, false)
+	}
 	out := o.heading(head, w)
 	if len(r.SR.Levels) == 0 {
 		return append(out, o.wrapStyled("  n/a (tidak ada level terdeteksi)", w, o.Styles.Dim)...)

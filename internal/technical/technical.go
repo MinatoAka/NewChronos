@@ -38,11 +38,12 @@ const minSRTolerancePct = 1.0
 
 // Params adalah parameter indikator dari profil aktif.
 type Params struct {
-	SMAPeriods     []int
-	EMAFast        int
-	EMASlow        int
-	SRWeeks        int
-	SRTolerancePct float64 // persen, mis. 0.5
+	SMAPeriods            []int
+	EMAFast               int
+	EMASlow               int
+	SRWeeks               int
+	SRTolerancePct        float64 // jarak minimum level dari harga, persen
+	SRClusterTolerancePct float64 // lebar penggabungan swing, persen
 }
 
 // Result adalah blok indikator siap dimasukkan ke report.Report.
@@ -74,7 +75,7 @@ func Analyze(rows []chronoscalc.Candle, p Params) Result {
 	res.SMA, res.Reason.SMA = smaBlock(closes, p.SMAPeriods)
 	res.EMA, res.Reason.EMA = emaBlock(norm, p.EMAFast, p.EMASlow)
 	res.Cross, res.Reason.Cross = crossBlock(norm, p.EMAFast)
-	res.SR, res.Reason.SR = srBlock(norm, p.SRWeeks, p.SRTolerancePct)
+	res.SR, res.Reason.SR = srBlock(norm, p.SRWeeks, p.SRTolerancePct, p.SRClusterTolerancePct)
 	return res
 }
 
@@ -179,7 +180,7 @@ func crossBlock(rows []chronoscalc.Candle, period int) (*report.CrossState, stri
 	return nil, ""
 }
 
-func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*report.SRBlock, string) {
+func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct, clusterPct float64) (*report.SRBlock, string) {
 	if weeks <= 0 {
 		weeks = 52
 	}
@@ -188,6 +189,12 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*repor
 	}
 	if tolerancePct < minSRTolerancePct {
 		tolerancePct = minSRTolerancePct
+	}
+	if clusterPct <= 0 {
+		clusterPct = tolerancePct
+	}
+	if clusterPct < minSRTolerancePct {
+		clusterPct = minSRTolerancePct
 	}
 
 	weekly, err := chronoscalc.AggregateWeekly(rows)
@@ -203,7 +210,7 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*repor
 	if lookback > len(weekly) {
 		lookback = len(weekly)
 	}
-	block, err := srLevels(weekly[len(weekly)-lookback:], tolerancePct)
+	block, err := srLevels(weekly[len(weekly)-lookback:], tolerancePct, clusterPct)
 	if err != nil {
 		return nil, describe(err)
 	}
@@ -213,7 +220,7 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*repor
 	// low terbaru belum tentu pivot, sedangkan low lama tetap valid sebagai
 	// support. Lookback efektif dilaporkan di SRBlock.Weeks.
 	if lookback < len(weekly) && !srComplete(block) {
-		if full, ferr := srLevels(weekly, tolerancePct); ferr == nil && len(full.Levels) > len(block.Levels) {
+		if full, ferr := srLevels(weekly, tolerancePct, clusterPct); ferr == nil && len(full.Levels) > len(block.Levels) {
 			block = full
 		}
 	}
@@ -223,21 +230,23 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct float64) (*repor
 // srLevels memetakan hasil library ke model report. Input harus sudah berupa
 // candle mingguan; SupportResistance akan mengagregasinya lagi tanpa perubahan
 // tanggal karena semuanya sudah hari Senin.
-func srLevels(weekly []chronoscalc.Candle, tolerancePct float64) (*report.SRBlock, error) {
+func srLevels(weekly []chronoscalc.Candle, tolerancePct, clusterPct float64) (*report.SRBlock, error) {
 	res, err := chronoscalc.SupportResistance(weekly, chronoscalc.SROptions{
-		TolerancePct: tolerancePct / 100,
-		Window:       srPivotWindow,
-		MaxLevels:    srMaxLevels,
-		MinWeeks:     minSRWeeks,
+		TolerancePct:        tolerancePct / 100,
+		ClusterTolerancePct: clusterPct / 100,
+		Window:              srPivotWindow,
+		MaxLevels:           srMaxLevels,
+		MinWeeks:            minSRWeeks,
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	block := &report.SRBlock{
-		Weeks:        res.WeeksCount,
-		TolerancePct: tolerancePct,
-		Levels:       make([]report.SRLevel, 0, len(res.Resistances)+len(res.Supports)),
+		Weeks:               res.WeeksCount,
+		TolerancePct:        tolerancePct,
+		ClusterTolerancePct: clusterPct,
+		Levels:              make([]report.SRLevel, 0, len(res.Resistances)+len(res.Supports)),
 	}
 	add := func(levels []chronoscalc.SRLevel, prefix string) {
 		for i, lv := range levels {

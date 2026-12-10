@@ -45,6 +45,7 @@ di direktori kerja (bisa diganti dengan `--config PATH`). Contoh:
       "ema_slow": 50,
       "sr_weeks": 52,
       "sr_tolerance_pct": 2.0,
+      "sr_cluster_tolerance_pct": 2.0,
       "season_years": 5,
       "cache_ttl_minutes": 5
     }
@@ -53,9 +54,12 @@ di direktori kerja (bisa diganti dengan `--config PATH`). Contoh:
 ```
 
 Field yang tidak disebut memakai default. File divalidasi saat start; simbol
-non-IDR, profil yang tidak masuk akal, dan `sr_tolerance_pct` di bawah 1%
-ditolak. Salin [`config.example.json`](config.example.json) ke `config.json` lalu
-sesuaikan.
+non-IDR, profil yang tidak masuk akal, dan nilai toleransi di bawah 1% ditolak.
+`sr_tolerance_pct` adalah jarak minimum level dari harga; sedangkan
+`sr_cluster_tolerance_pct` adalah lebar penggabungan swing yang berdekatan.
+Kalau `sr_cluster_tolerance_pct` tidak diisi, nilainya mengikuti
+`sr_tolerance_pct`. Salin [`config.example.json`](config.example.json) ke
+`config.json` lalu sesuaikan.
 
 ## Keybind TUI
 
