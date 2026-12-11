@@ -58,6 +58,7 @@ func run(argv []string) int {
 		cfgPath    = fs.String("config", "config.json", "file konfigurasi (opsional)")
 		cacheTo    = fs.String("cache", "", "timpa lokasi cache.json")
 		refresh    = fs.Bool("refresh", false, "abaikan cache segar, ambil ulang dari sumber")
+		chartDays  = fs.Int("chart-days", 0, "jumlah candle grafik harga (timpa config, 10..365)")
 		mouse      = fs.Bool("mouse", false, "aktifkan scroll roda mouse")
 		listThemes = fs.Bool("list-themes", false, "cetak daftar tema lalu keluar")
 		showVer    = fs.Bool("version", false, "cetak versi lalu keluar")
@@ -65,6 +66,10 @@ func run(argv []string) int {
 	)
 	fs.Usage = func() { usage(os.Stderr) }
 	if err := fs.Parse(normalizeArgs(argv)); err != nil {
+		return 2
+	}
+	if *chartDays != 0 && (*chartDays < 10 || *chartDays > 365) {
+		fmt.Fprintln(os.Stderr, "newchronos: --chart-days harus 10..365")
 		return 2
 	}
 	if *showVer {
@@ -118,6 +123,11 @@ func run(argv []string) int {
 	}
 	if *cacheTo != "" {
 		cfg.CachePath = *cacheTo
+	}
+	if *chartDays > 0 {
+		p := cfg.Profiles[cfg.Profile]
+		p.ChartDays = *chartDays
+		cfg.Profiles[cfg.Profile] = p
 	}
 	store, err := cache.Open(cfg.CachePath)
 	if err != nil {
@@ -180,6 +190,7 @@ func run(argv []string) int {
 			Loader:     loader,
 			Keys:       cfg.Keys,
 			ConfigPath: *cfgPath,
+			CacheTTL:   cfg.Active().CacheTTL,
 		}
 		if raw != "" {
 			sym, err := market.Parse(raw)
@@ -245,6 +256,7 @@ Flag:
   --config PATH      file konfigurasi (default config.json, opsional)
   --cache PATH       timpa lokasi cache.json
   --refresh          paksa ambil ulang, abaikan cache segar
+  --chart-days N     jumlah candle grafik harga (10..365, timpa config)
   --version          cetak versi
   --help             bantuan ini
 
@@ -268,6 +280,7 @@ func normalizeArgs(argv []string) []string {
 	}
 	valueFlags := map[string]bool{
 		"--theme": true, "--symbol": true, "--config": true, "--cache": true,
+		"--chart-days": true,
 	}
 
 	var flags, pos []string
@@ -286,7 +299,8 @@ func normalizeArgs(argv []string) []string {
 				i++
 			}
 		case strings.HasPrefix(a, "--theme=") || strings.HasPrefix(a, "--symbol=") ||
-			strings.HasPrefix(a, "--config=") || strings.HasPrefix(a, "--cache="):
+			strings.HasPrefix(a, "--config=") || strings.HasPrefix(a, "--cache=") ||
+			strings.HasPrefix(a, "--chart-days="):
 			flags = append(flags, a)
 		case strings.HasPrefix(a, "-") && a != "-":
 			flags = append(flags, a)

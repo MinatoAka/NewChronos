@@ -25,6 +25,7 @@ type Profile struct {
 	SRWeeks               int
 	SRTolerancePct        float64 // jarak minimum level dari harga (%)
 	SRClusterTolerancePct float64 // lebar penggabungan swing berdekatan (%)
+	ChartDays             int     // jumlah candle terakhir untuk grafik harga
 	SeasonYears           int
 	CacheTTL              time.Duration
 }
@@ -62,6 +63,7 @@ type rawProfile struct {
 	SRWeeks               int      `json:"sr_weeks"`
 	SRTolerancePct        float64  `json:"sr_tolerance_pct"`
 	SRClusterTolerancePct *float64 `json:"sr_cluster_tolerance_pct"`
+	ChartDays             int      `json:"chart_days"`
 	SeasonYears           int      `json:"season_years"`
 	CacheTTLMinutes       int      `json:"cache_ttl_minutes"`
 }
@@ -84,6 +86,7 @@ func Default() *Config {
 				SRWeeks:               52,
 				SRTolerancePct:        2.0,
 				SRClusterTolerancePct: 2.0,
+				ChartDays:             90,
 				SeasonYears:           5,
 				CacheTTL:              5 * time.Minute,
 			},
@@ -95,6 +98,7 @@ func Default() *Config {
 				SRWeeks:               52,
 				SRTolerancePct:        1.0,
 				SRClusterTolerancePct: 1.0,
+				ChartDays:             90,
 				SeasonYears:           5,
 				CacheTTL:              time.Hour,
 			},
@@ -211,6 +215,9 @@ func merge(cfg *Config, raw rawConfig) {
 			// satu angka untuk jarak minimum sekaligus lebar cluster.
 			p.SRClusterTolerancePct = rp.SRTolerancePct
 		}
+		if rp.ChartDays > 0 {
+			p.ChartDays = rp.ChartDays
+		}
 		if rp.SeasonYears > 0 {
 			p.SeasonYears = rp.SeasonYears
 		}
@@ -279,6 +286,9 @@ func (c *Config) Validate() error {
 	}
 	if p.SRClusterTolerancePct < 1 || p.SRClusterTolerancePct > 20 {
 		return fmt.Errorf("config: profil %q: sr_cluster_tolerance_pct harus 1..20", p.Name)
+	}
+	if p.ChartDays < 10 || p.ChartDays > 365 {
+		return fmt.Errorf("config: profil %q: chart_days harus 10..365", p.Name)
 	}
 	if p.SeasonYears < 1 {
 		return fmt.Errorf("config: profil %q: season_years minimal 1", p.Name)

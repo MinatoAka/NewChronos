@@ -429,3 +429,23 @@ func TestChartTooShort(t *testing.T) {
 		t.Errorf("alasan = %q", res.Reason.Chart)
 	}
 }
+
+func TestChartDaysCustom(t *testing.T) {
+	p := params([]int{20, 50}, 20, 50)
+	p.ChartDays = 30
+	res := Analyze(makeRows(trendCloses(140, 100, 0.5)), p)
+	if res.Chart == nil {
+		t.Fatalf("chart nil: %q", res.Reason.Chart)
+	}
+	if res.Chart.Days != 30 || len(res.Chart.Points) != 30 {
+		t.Errorf("chart days/points = %d/%d, mau 30", res.Chart.Days, len(res.Chart.Points))
+	}
+	if len(res.Chart.Fast) != 30 || len(res.Chart.Slow) != 30 {
+		t.Errorf("seri EMA = %d/%d, mau 30", len(res.Chart.Fast), len(res.Chart.Slow))
+	}
+	// Tanpa ChartDays (0) tetap pakai default 90.
+	res = Analyze(makeRows(trendCloses(140, 100, 0.5)), params([]int{20, 50}, 20, 50))
+	if res.Chart == nil || res.Chart.Days != chartCandles {
+		t.Errorf("default chart days = %+v, mau %d", res.Chart, chartCandles)
+	}
+}

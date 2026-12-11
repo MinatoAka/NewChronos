@@ -49,6 +49,7 @@ type Params struct {
 	SRWeeks               int
 	SRTolerancePct        float64 // jarak minimum level dari harga, persen
 	SRClusterTolerancePct float64 // lebar penggabungan swing, persen
+	ChartDays             int     // jumlah candle terakhir untuk grafik; <=0 pakai default
 	SeasonYears           int
 }
 
@@ -85,7 +86,7 @@ func Analyze(rows []chronoscalc.Candle, p Params) Result {
 	res.SMA, res.Reason.SMA = smaBlock(closes, p.SMAPeriods)
 	res.EMA, res.Reason.EMA = emaBlock(norm, p.EMAFast, p.EMASlow)
 	res.Cross, res.Reason.Cross = crossBlock(norm, p.EMAFast)
-	res.Chart, res.Reason.Chart = chartBlock(norm, chartCandles, p.EMAFast, p.EMASlow)
+	res.Chart, res.Reason.Chart = chartBlock(norm, p.ChartDays, p.EMAFast, p.EMASlow)
 	res.SR, res.Reason.SR = srBlock(norm, p.SRWeeks, p.SRTolerancePct, p.SRClusterTolerancePct)
 	res.Season, res.Reason.Season = seasonBlock(norm, p.SeasonYears)
 	return res

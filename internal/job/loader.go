@@ -169,6 +169,7 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 		SRWeeks:               l.profile.SRWeeks,
 		SRTolerancePct:        l.profile.SRTolerancePct,
 		SRClusterTolerancePct: l.profile.SRClusterTolerancePct,
+		ChartDays:             l.profile.ChartDays,
 		SeasonYears:           l.profile.SeasonYears,
 	})
 	for _, reason := range []struct{ label, text string }{

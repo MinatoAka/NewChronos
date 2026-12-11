@@ -139,3 +139,33 @@ func TestLoadRejectsBadKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadChartDays(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	err := os.WriteFile(path, []byte(`{
+		"profiles": {"crypto": {"chart_days": 45}}
+	}`), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Active().ChartDays; got != 45 {
+		t.Errorf("chart_days = %d, mau 45", got)
+	}
+}
+
+func TestRejectBadChartDays(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	err := os.WriteFile(path, []byte(`{
+		"profiles": {"crypto": {"chart_days": 5}}
+	}`), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "chart_days") {
+		t.Errorf("chart_days di bawah batas harus ditolak: %v", err)
+	}
+}

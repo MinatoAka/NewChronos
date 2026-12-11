@@ -250,3 +250,26 @@ func TestCSVExport(t *testing.T) {
 		t.Errorf("CSV harus memuat CHART/SEASONALITY: %s", out)
 	}
 }
+
+func TestSparkline(t *testing.T) {
+	up := Sparkline([]float64{1, 2, 3, 4, 5, 6, 7, 8}, 8, false)
+	if len([]rune(up)) != 8 {
+		t.Errorf("sparkline naik = %q, mau 8 kolom", up)
+	}
+	if []rune(up)[0] >= []rune(up)[7] {
+		t.Errorf("sparkline naik harus mengecil ke membesar: %q", up)
+	}
+	flat := Sparkline([]float64{5, 5, 5}, 3, false)
+	if flat != "▅▅▅" {
+		t.Errorf("sparkline datar = %q, mau tengah", flat)
+	}
+	asc := Sparkline([]float64{1, 9, 3}, 6, true)
+	for _, r := range asc {
+		if r > 127 {
+			t.Errorf("sparkline ASCII bocor non-ASCII %q di %q", r, asc)
+		}
+	}
+	if got := Sparkline([]float64{1}, 6, false); got != "" {
+		t.Errorf("sparkline 1 titik harus kosong, dapat %q", got)
+	}
+}

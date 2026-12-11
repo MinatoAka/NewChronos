@@ -294,3 +294,56 @@ func TestToastShowsMessage(t *testing.T) {
 		t.Errorf("toast mengubah tinggi view: %d baris", got)
 	}
 }
+
+func TestSidebarSparkline(t *testing.T) {
+	m := newTest(100, 30)
+	lines := m.sidebarLines(24, 28)
+	found := false
+	for _, ln := range lines {
+		for _, r := range ln {
+			if r >= '▁' && r <= '█' {
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		t.Errorf("sidebar harus memuat sparkline tren:\n%s", strings.Join(lines, "\n"))
+	}
+	if got := m.tabSparkline(m.activeTab(), 3); got != "" {
+		t.Errorf("sparkline terlalu sempit (<4) harus kosong, dapat %q", got)
+	}
+}
+
+func TestStaleSidebarAndToast(t *testing.T) {
+	newStale := func(age time.Duration) *Model {
+		m := New(Options{
+			NoColor:  true,
+			Now:      func() time.Time { return fixed },
+			CacheTTL: time.Minute,
+		})
+		m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+		tab := m.activeTab()
+		tab.ready = true
+		tab.loading = false
+		tab.rep.CacheAge = age
+		return m
+	}
+
+	stale := newStale(2 * time.Minute)
+	if !stale.isStale(stale.activeTab()) {
+		t.Fatal("umur 2m dengan TTL 1m harus stale")
+	}
+	joined := strings.Join(stale.sidebarLines(24, 28), "\n")
+	if !strings.Contains(joined, "stale") || !strings.Contains(joined, "⚠") {
+		t.Errorf("sidebar stale harus ada peringatan:\n%s", joined)
+	}
+
+	fresh := newStale(30 * time.Second)
+	if fresh.isStale(fresh.activeTab()) {
+		t.Fatal("umur 30s dengan TTL 1m tidak boleh stale")
+	}
+	if strings.Contains(strings.Join(fresh.sidebarLines(24, 28), "\n"), "status    stale") {
+		t.Error("sidebar segar tidak boleh menampilkan status stale")
+	}
+}

@@ -49,6 +49,9 @@ type Options struct {
 	// ConfigPath adalah path ke file config.json. Kalau ada, pilihan tema
 	// akan disimpan ke file ini agar tersimpan di sesi berikutnya.
 	ConfigPath string
+	// CacheTTL dipakai untuk menandai data stale (CacheAge > TTL).
+	// Nol berarti deteksi stale dimatikan.
+	CacheTTL time.Duration
 }
 
 type tab struct {
@@ -89,6 +92,7 @@ type Model struct {
 	loadSeq       int
 	spinActive    bool
 	configPath    string
+	cacheTTL      time.Duration
 }
 
 const (
@@ -136,6 +140,7 @@ func New(opts Options) *Model {
 		themePick:  newThemePicker(),
 		now:        now,
 		configPath: opts.ConfigPath,
+		cacheTTL:   opts.CacheTTL,
 	}
 
 	symbols := opts.Symbols
@@ -224,6 +229,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case loadedMsg:
 		m.applyLoaded(msg)
+		if t := m.tabBySeq(msg.seq); t != nil && m.isStale(t) {
+			return m, m.setFlash("⚠ data "+t.sym.String()+" stale ("+
+				report.FormatDuration(t.rep.CacheAge)+")", true)
+		}
 		return m, nil
 	case spinner.TickMsg:
 		if !m.anyLoading() {
@@ -923,6 +932,50 @@ func (m *Model) sidebarLines(width, height int) []string {
 	return append(out, footer...)
 }
 
+// tabBySeq mengembalikan tab dengan nomor muat seq, atau nil.
+func (m *Model) tabBySeq(seq int) *tab {
+	for i := range m.tabs {
+		if m.tabs[i].seq == seq {
+			return &m.tabs[i]
+		}
+	}
+	return nil
+}
+
+// isStale true kalau umur cache tab sudah lewat TTL profil.
+func (m *Model) isStale(t *tab) bool {
+	return m.cacheTTL > 0 && t != nil && t.ready && t.rep.CacheAge > m.cacheTTL
+}
+
+// tabSparkline menggambar tren close tab sebagai satu baris mini selebar
+// ruang yang tersisa di sidebar. Warna mengikuti arah keseluruhan jendela
+// grafik (naik hijau, turun merah). Kosong kalau data belum siap/muat.
+func (m *Model) tabSparkline(t *tab, width int) string {
+	if width < 4 || t == nil || !t.ready || t.rep.Chart == nil {
+		return ""
+	}
+	pts := t.rep.Chart.Points
+	if len(pts) < 2 {
+		return ""
+	}
+	values := make([]float64, len(pts))
+	for i, p := range pts {
+		values[i] = p.Close
+	}
+	spark := render.Sparkline(values, width, m.theme.ASCII)
+	if spark == "" {
+		return ""
+	}
+	switch {
+	case values[len(values)-1] > values[0]:
+		return m.theme.Up.Render(spark)
+	case values[len(values)-1] < values[0]:
+		return m.theme.Down.Render(spark)
+	default:
+		return m.theme.Muted.Render(spark)
+	}
+}
+
 func (m *Model) sidebarContent(width int) []string {
 	var out []string
 	out = append(out, m.theme.Muted.Render("TAB"))
@@ -936,7 +989,12 @@ func (m *Model) sidebarContent(width int) []string {
 		if m.theme.ASCII && i == m.active {
 			mark = m.theme.Accent.Render("> ")
 		}
-		out = append(out, truncate(mark+style.Render(t.sym.String()), width))
+		line := mark + style.Render(t.sym.String())
+		used := ansi.StringWidth(line)
+		if spark := m.tabSparkline(&t, width-used-1); spark != "" {
+			line += " " + spark
+		}
+		out = append(out, truncate(line, width))
 	}
 
 	if t := m.activeTab(); t != nil {
@@ -951,11 +1009,20 @@ func (m *Model) sidebarContent(width int) []string {
 			if t.rep.Adjusted {
 				adj = "ya"
 			}
+			umur := report.FormatDuration(t.rep.CacheAge)
+			umurLine := m.kv("umur", umur, width)
+			if m.isStale(t) {
+				umurLine = truncate(m.theme.Warn.Render(
+					fmt.Sprintf("  %-9s %s ⚠", "umur", umur)), width)
+			}
 			out = append(out,
 				m.kv("sumber", t.rep.Source, width),
-				m.kv("umur", report.FormatDuration(t.rep.CacheAge), width),
+				umurLine,
 				m.kv("adjusted", adj, width),
 			)
+			if m.isStale(t) {
+				out = append(out, truncate(m.theme.Warn.Render("  status    stale"), width))
+			}
 		}
 	}
 
