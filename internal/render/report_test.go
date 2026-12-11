@@ -178,6 +178,40 @@ func TestChartRendered(t *testing.T) {
 	}
 }
 
+func TestChartUsesBraille(t *testing.T) {
+	out := String(dummy(t), Options{Width: 100})
+	for _, r := range out {
+		if r >= 0x2800 && r <= 0x28FF {
+			return
+		}
+	}
+	t.Error("grafik unicode harus memakai karakter braille")
+}
+
+func TestASCIIChartHasNoBraille(t *testing.T) {
+	out := String(dummy(t), Options{Width: 100, ASCII: true})
+	for _, r := range out {
+		if r >= 0x2800 && r <= 0x28FF {
+			t.Fatalf("mode --ascii bocor karakter braille %q", r)
+		}
+	}
+}
+
+func TestBrailleDots(t *testing.T) {
+	cases := []struct {
+		col, row int
+		want     byte
+	}{
+		{0, 0, 0x01}, {0, 1, 0x02}, {0, 2, 0x04}, {0, 3, 0x40},
+		{1, 0, 0x08}, {1, 1, 0x10}, {1, 2, 0x20}, {1, 3, 0x80},
+	}
+	for _, c := range cases {
+		if got := brailleDots[c.row][c.col]; got != c.want {
+			t.Errorf("brailleDots[%d][%d] = %#x, mau %#x", c.row, c.col, got, c.want)
+		}
+	}
+}
+
 func TestChartDegrades(t *testing.T) {
 	rep := dummy(t)
 	rep.Chart = nil
