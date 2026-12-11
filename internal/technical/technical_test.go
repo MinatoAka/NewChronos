@@ -411,3 +411,37 @@ func TestSeasonCountsSixtyMonths(t *testing.T) {
 		t.Errorf("years = %d, mau 5", res.Season.Years)
 	}
 }
+
+func TestChartBlock(t *testing.T) {
+	closes := make([]float64, 0, 140)
+	for i := 0; i < 140; i++ {
+		closes = append(closes, 100+20*math.Sin(2*math.Pi*float64(i)/40)+float64(i)*0.1)
+	}
+	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
+	if res.Chart == nil {
+		t.Fatalf("chart nil: %q", res.Reason.Chart)
+	}
+	if res.Chart.Days != chartCandles || len(res.Chart.Points) != chartCandles {
+		t.Errorf("chart days/points = %d/%d, mau %d", res.Chart.Days, len(res.Chart.Points), chartCandles)
+	}
+	if len(res.Chart.Fast) != chartCandles || len(res.Chart.Slow) != chartCandles {
+		t.Errorf("seri EMA = %d/%d, mau %d", len(res.Chart.Fast), len(res.Chart.Slow), chartCandles)
+	}
+	last := res.Chart.Points[len(res.Chart.Points)-1]
+	if math.Abs(last.Close-closes[len(closes)-1]) > 1e-9 {
+		t.Errorf("close terakhir chart = %v, mau %v", last.Close, closes[len(closes)-1])
+	}
+	if res.Chart.EMAFast != 20 || res.Chart.EMASlow != 50 {
+		t.Errorf("periode overlay = %d/%d", res.Chart.EMAFast, res.Chart.EMASlow)
+	}
+}
+
+func TestChartTooShort(t *testing.T) {
+	res := Analyze(makeRows([]float64{100}), params([]int{20, 50}, 20, 50))
+	if res.Chart != nil {
+		t.Fatalf("chart harus nil: %+v", res.Chart)
+	}
+	if !strings.Contains(res.Reason.Chart, "2 candle") {
+		t.Errorf("alasan = %q", res.Reason.Chart)
+	}
+}

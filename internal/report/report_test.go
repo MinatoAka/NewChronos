@@ -18,8 +18,12 @@ func TestDummyDeterministic(t *testing.T) {
 	if a.AsOf != "10 Des 2026 09:30" {
 		t.Errorf("AsOf = %q", a.AsOf)
 	}
-	if a.SMA == nil || a.EMA == nil || a.SR == nil || a.Season == nil {
+	if a.SMA == nil || a.EMA == nil || a.Chart == nil || a.SR == nil || a.Season == nil {
 		t.Fatal("blok dummy harus lengkap")
+	}
+	if a.Chart.Days != 90 || len(a.Chart.Points) != 90 || len(a.Chart.Fast) != 90 || len(a.Chart.Slow) != 90 {
+		t.Errorf("chart dummy = %d hari / %d titik / %d fast / %d slow",
+			a.Chart.Days, len(a.Chart.Points), len(a.Chart.Fast), len(a.Chart.Slow))
 	}
 	if len(a.Season.Rows) != 12 || a.Season.Years != 5 {
 		t.Errorf("seasonality = %d baris / %d tahun", len(a.Season.Rows), a.Season.Years)

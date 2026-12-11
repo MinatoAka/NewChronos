@@ -168,3 +168,37 @@ func TestSRLadderShowsTouches(t *testing.T) {
 		}
 	}
 }
+
+func TestChartRendered(t *testing.T) {
+	out := String(dummy(t), Options{Width: 100})
+	for _, want := range []string{"Chart · 90 candle", "● close", "ema20", "ema50"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("chart tidak memuat %q", want)
+		}
+	}
+}
+
+func TestChartDegrades(t *testing.T) {
+	rep := dummy(t)
+	rep.Chart = nil
+	rep.ChartReason = "butuh minimal 2 candle"
+	out := String(rep, Options{Width: 80})
+	if !strings.Contains(out, "Chart\nn/a (butuh minimal 2 candle)") {
+		t.Errorf("chart n/a tidak tampil:\n%s", out)
+	}
+}
+
+func TestCompactMoney(t *testing.T) {
+	cases := map[float64]string{
+		1_257_013_735: "1,26 M",
+		864_910_000:   "864,9 jt",
+		1_512_000:     "1,5 jt",
+		28_000:        "28 rb",
+		950:           "950",
+	}
+	for in, want := range cases {
+		if got := compactMoney(in); got != want {
+			t.Errorf("compactMoney(%v) = %q, mau %q", in, got, want)
+		}
+	}
+}

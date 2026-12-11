@@ -176,6 +176,9 @@ func TestLoadWithIndicators(t *testing.T) {
 	if rep.EMA == nil || rep.SR == nil {
 		t.Fatalf("EMA/S&R harus terisi: EMA=%+v SR=%+v", rep.EMA, rep.SR)
 	}
+	if rep.Chart == nil || len(rep.Chart.Points) == 0 {
+		t.Fatalf("chart harus terisi: %+v", rep.Chart)
+	}
 	if rep.SR.Weeks != 52 {
 		t.Errorf("S&R lookback = %d minggu", rep.SR.Weeks)
 	}

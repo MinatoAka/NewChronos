@@ -62,6 +62,7 @@ func Dummy(sym market.Symbol, now time.Time) Report {
 		}
 	}
 
+	rep.Chart = dummyChart(close, now, r)
 	rep.SR = dummySR(close, r)
 	rep.Season = dummySeason(r)
 	rep.Insight = BuildInsight(rep.Season)
@@ -71,6 +72,54 @@ func Dummy(sym market.Symbol, now time.Time) Report {
 		"angka di layar hanya contoh untuk menilai TUI",
 	}
 	return rep
+}
+
+// dummyChart membuat 90 candle contoh yang berakhir di harga terakhir, supaya
+// grafik punya bentuk gelombang yang deterministik per simbol.
+func dummyChart(close float64, now time.Time, r rng) *ChartBlock {
+	const n = 90
+	phase := float64(r.next()%10) / 3
+	vals := make([]float64, n)
+	for i := 0; i < n; i++ {
+		t := float64(i) / float64(n-1)
+		wave := math.Sin(t*3*math.Pi + phase)
+		drift := (t - 0.5) * 0.16
+		vals[i] = 1 + 0.07*wave + drift
+	}
+	scale := close / vals[n-1]
+
+	block := &ChartBlock{Days: n, EMAFast: 20, EMASlow: 50}
+	block.Points = make([]ChartPoint, 0, n)
+	for i, v := range vals {
+		block.Points = append(block.Points, ChartPoint{
+			Date:  now.AddDate(0, 0, -(n - 1 - i)).Format("2006-01-02"),
+			Close: math.Round(v * scale),
+		})
+	}
+	closes := make([]float64, n)
+	for i, p := range block.Points {
+		closes[i] = p.Close
+	}
+	block.Fast = dummyEMA(closes, 20)
+	block.Slow = dummyEMA(closes, 50)
+	return block
+}
+
+func dummyEMA(values []float64, period int) []float64 {
+	k := 2 / float64(period+1)
+	out := make([]float64, len(values))
+	var sum float64
+	for i := 0; i < period; i++ {
+		sum += values[i]
+	}
+	seed := sum / float64(period)
+	for i := 0; i < period; i++ {
+		out[i] = seed
+	}
+	for i := period; i < len(values); i++ {
+		out[i] = values[i]*k + out[i-1]*(1-k)
+	}
+	return out
 }
 
 func dummySR(close float64, r rng) *SRBlock {

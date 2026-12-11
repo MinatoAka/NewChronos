@@ -37,6 +37,10 @@ const srMaxLevels = 2
 // untuk swing mingguan, jadi nilai di bawah 1% dinaikkan ke 1%.
 const minSRTolerancePct = 1.0
 
+// chartCandles adalah jumlah candle terakhir yang digambar. Cukup untuk
+// melihat tren beberapa bulan terakhir tanpa membuat laporan kepanjangan.
+const chartCandles = 90
+
 // Params adalah parameter indikator dari profil aktif.
 type Params struct {
 	SMAPeriods            []int
@@ -54,12 +58,14 @@ type Result struct {
 	SMA    []report.SMAValue
 	EMA    *report.EMAState
 	Cross  *report.CrossState
+	Chart  *report.ChartBlock
 	SR     *report.SRBlock
 	Season *report.SeasonBlock
 	Reason struct {
 		SMA    string
 		EMA    string
 		Cross  string
+		Chart  string
 		SR     string
 		Season string
 	}
@@ -79,9 +85,64 @@ func Analyze(rows []chronoscalc.Candle, p Params) Result {
 	res.SMA, res.Reason.SMA = smaBlock(closes, p.SMAPeriods)
 	res.EMA, res.Reason.EMA = emaBlock(norm, p.EMAFast, p.EMASlow)
 	res.Cross, res.Reason.Cross = crossBlock(norm, p.EMAFast)
+	res.Chart, res.Reason.Chart = chartBlock(norm, chartCandles, p.EMAFast, p.EMASlow)
 	res.SR, res.Reason.SR = srBlock(norm, p.SRWeeks, p.SRTolerancePct, p.SRClusterTolerancePct)
 	res.Season, res.Reason.Season = seasonBlock(norm, p.SeasonYears)
 	return res
+}
+
+// chartBlock menyiapkan candle terakhir untuk grafik harga. EMA dihitung dari
+// seluruh riwayat dulu supaya nilainya sudah matang saat masuk jendela grafik,
+// lalu dipotong sejajar dengan Points.
+func chartBlock(rows []chronoscalc.Candle, days, fast, slow int) (*report.ChartBlock, string) {
+	if days <= 0 {
+		days = chartCandles
+	}
+	if len(rows) < 2 {
+		return nil, "butuh minimal 2 candle"
+	}
+	if days > len(rows) {
+		days = len(rows)
+	}
+	start := len(rows) - days
+
+	block := &report.ChartBlock{
+		Days:   days,
+		Points: make([]report.ChartPoint, 0, days),
+	}
+	closes := make([]float64, len(rows))
+	for i, c := range rows {
+		closes[i] = c.Close
+	}
+	for _, c := range rows[start:] {
+		block.Points = append(block.Points, report.ChartPoint{Date: c.Date, Close: c.Close})
+	}
+	if fast > 0 && slow > fast && len(closes) >= slow {
+		block.EMAFast, block.EMASlow = fast, slow
+		block.Fast = emaSeries(closes, fast)[start:]
+		block.Slow = emaSeries(closes, slow)[start:]
+	}
+	return block, ""
+}
+
+// emaSeries meniru chronos-calc: seed SMA dari period nilai pertama, lalu
+// recurrence EMA. Dipakai hanya untuk overlay grafik supaya bentuknya sama
+// dengan angka EMA di blok indikator.
+func emaSeries(values []float64, period int) []float64 {
+	k := 2 / float64(period+1)
+	out := make([]float64, len(values))
+	var sum float64
+	for i := 0; i < period; i++ {
+		sum += values[i]
+	}
+	seed := sum / float64(period)
+	for i := 0; i < period; i++ {
+		out[i] = seed
+	}
+	for i := period; i < len(values); i++ {
+		out[i] = values[i]*k + out[i-1]*(1-k)
+	}
+	return out
 }
 
 // prepare menyalin, menyortir, dan membuang tanggal duplikat (yang terakhir

@@ -85,6 +85,8 @@ func Lines(r report.Report, o Options) []string {
 	out = append(out, price+"  "+o.st(o.upDown(r.ChangePct), "("+move+")"))
 	out = append(out, "")
 
+	out = append(out, o.chartLines(r, w)...)
+	out = append(out, "")
 	out = append(out, o.smaLines(r, w)...)
 	out = append(out, o.emaLines(r, w)...)
 	out = append(out, o.crossLines(r, w)...)
@@ -128,7 +130,7 @@ var asciiReplacer = strings.NewReplacer(
 	"█", "#", "─", "-", "┼", "+", "↑", "^", "↓", "v",
 	"—", "-", "–", "-", "≥", ">=", "…", "...", "×", "x",
 	"⚠", "!", "←", "<", "→", ">", "│", "|", "╭", "+", "╮", "+",
-	"╰", "+", "╯", "+", "›", ">",
+	"╰", "+", "╯", "+", "›", ">", "●", "*", "└", "+", "┘", "+", "┤", "+",
 )
 
 // ASCIIString mengganti karakter dekoratif non-ASCII menjadi padanan ASCII.

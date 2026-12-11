@@ -56,6 +56,24 @@ type SRBlock struct {
 	Levels              []SRLevel `json:"levels"`
 }
 
+// ChartPoint adalah satu candle pada grafik harga.
+type ChartPoint struct {
+	Date  string  `json:"date"`
+	Close float64 `json:"close"`
+}
+
+// ChartBlock adalah deret harga terakhir untuk grafik garis. Fast/Slow
+// sejajar dengan Points dan hanya diisi kalau datanya cukup.
+type ChartBlock struct {
+	Days int `json:"days"`
+	// EMAFast/EMASlow adalah periode overlay; 0 berarti tidak ada overlay.
+	EMAFast int          `json:"ema_fast,omitempty"`
+	EMASlow int          `json:"ema_slow,omitempty"`
+	Points  []ChartPoint `json:"points"`
+	Fast    []float64    `json:"ema_fast_series,omitempty"`
+	Slow    []float64    `json:"ema_slow_series,omitempty"`
+}
+
 // SeasonRow adalah satu bulan pada seasonality.
 type SeasonRow struct {
 	Month   time.Month `json:"month"`
@@ -101,6 +119,7 @@ type Report struct {
 	SMA    []SMAValue   `json:"sma"`
 	EMA    *EMAState    `json:"ema,omitempty"`
 	Cross  *CrossState  `json:"cross,omitempty"`
+	Chart  *ChartBlock  `json:"chart,omitempty"`
 	SR     *SRBlock     `json:"sr,omitempty"`
 	Season *SeasonBlock `json:"seasonality,omitempty"`
 
@@ -109,6 +128,7 @@ type Report struct {
 	SMAReason    string `json:"sma_reason,omitempty"`
 	EMAReason    string `json:"ema_reason,omitempty"`
 	CrossReason  string `json:"cross_reason,omitempty"`
+	ChartReason  string `json:"chart_reason,omitempty"`
 	SRReason     string `json:"sr_reason,omitempty"`
 	SeasonReason string `json:"season_reason,omitempty"`
 
