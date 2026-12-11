@@ -15,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/MinatoAka/NewChronos/internal/config"
 	"github.com/MinatoAka/NewChronos/internal/keymap"
 	"github.com/MinatoAka/NewChronos/internal/market"
 	"github.com/MinatoAka/NewChronos/internal/render"
@@ -45,6 +46,9 @@ type Options struct {
 	Now     func() time.Time
 	// Keys berisi override keybind dari config (aksi → nama tombol).
 	Keys map[string]string
+	// ConfigPath adalah path ke file config.json. Kalau ada, pilihan tema
+	// akan disimpan ke file ini agar tersimpan di sesi berikutnya.
+	ConfigPath string
 }
 
 type tab struct {
@@ -84,6 +88,7 @@ type Model struct {
 	now           func() time.Time
 	loadSeq       int
 	spinActive    bool
+	configPath    string
 }
 
 const (
@@ -117,19 +122,20 @@ func New(opts Options) *Model {
 		keys = keymap.Default()
 	}
 	m := &Model{
-		width:     80,
-		height:    24,
-		theme:     NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
-		noColor:   opts.NoColor,
-		ascii:     opts.ASCII,
-		keys:      keys,
-		loader:    opts.Loader,
-		spin:      newSpinner(),
-		sidebar:   true,
-		pal:       newPalette(),
-		prompt:    newPrompt(),
-		themePick: newThemePicker(),
-		now:       now,
+		width:      80,
+		height:     24,
+		theme:      NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
+		noColor:    opts.NoColor,
+		ascii:      opts.ASCII,
+		keys:       keys,
+		loader:     opts.Loader,
+		spin:       newSpinner(),
+		sidebar:    true,
+		pal:        newPalette(),
+		prompt:     newPrompt(),
+		themePick:  newThemePicker(),
+		now:        now,
+		configPath: opts.ConfigPath,
 	}
 
 	symbols := opts.Symbols
@@ -387,6 +393,12 @@ func (m *Model) updateThemePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.theme = m.previewTheme(it.Name)
 		m.addLog("tema: " + it.Label)
+		if m.configPath != "" {
+			cfg := &config.Config{Theme: it.Name}
+			if err := cfg.Save(m.configPath); err != nil {
+				m.addLog("tema tidak disimpan: " + err.Error())
+			}
+		}
 		return m, m.setFlash("tema: "+it.Label, false)
 	case "up", "ctrl+k":
 		m.themePick.move(-1)
@@ -443,6 +455,8 @@ func (m *Model) runCommand(id string) tea.Cmd {
 		return m.setFlash(m.cacheInfo(), false)
 	case "export":
 		return m.exportJSON()
+	case "export_csv":
+		return m.exportCSV()
 	case "theme":
 		return m.themePick.show(m.theme)
 	case "help":
@@ -538,6 +552,27 @@ func (m *Model) exportJSON() tea.Cmd {
 		}
 	}
 	return m.setFlash("gagal ekspor: "+err.Error(), true)
+}
+
+func (m *Model) exportCSV() tea.Cmd {
+	t := m.activeTab()
+	if t == nil {
+		return nil
+	}
+	if !t.ready {
+		return m.setFlash("belum ada data untuk diekspor", true)
+	}
+	csvText := render.CSV(t.rep)
+	if csvText == "" {
+		return m.setFlash("ekspor CSV kosong", true)
+	}
+	name := "newchronos_" + strings.ToLower(t.sym.Code) + ".csv"
+	err := os.WriteFile(name, []byte(csvText), 0o644)
+	if err == nil {
+		m.addLog("ekspor " + name)
+		return m.setFlash("CSV ditulis: "+name, false)
+	}
+	return m.setFlash("gagal ekspor CSV: "+err.Error(), true)
 }
 
 func (m *Model) setFlash(s string, isErr bool) tea.Cmd {

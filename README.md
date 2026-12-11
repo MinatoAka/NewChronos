@@ -5,10 +5,10 @@ Alat teknikal terminal untuk memetakan satu simbol saham atau kripto pada satu w
 Status: **M5 — v1 selesai.** SMA + EMA + cross + S&R mingguan + Seasonality aktif
 di atas data Indodax nyata.
 
-- Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`. Sidebar kanan menampilkan versi dan credit `AKa Project™` di bagian paling bawah.
+- Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`/`--csv`. Sidebar kanan menampilkan versi dan credit `AKa Project™` di bagian paling bawah.
 - Tema: registry 10 varian (Tokyo Night, Light, Catppuccin, Gruvbox, Nord, Dracula,
   One Dark, Solarized, GitHub, Monochrome) dengan picker preview langsung di
-  `ctrl+p → Ganti tema…`; keybind bisa di-override lewat `config.json`; toast
+  `ctrl+p → Ganti tema…` (pilihan tersimpan otomatis ke `config.json`); keybind bisa di-override lewat `config.json`; toast
   untuk notifikasi; scroll roda mouse opsional (`--mouse`).
 - Data v1: candle harian Indodax lewat endpoint chart `tradingview/history_v2?tf=1D`.
 - Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback ketat `sr_weeks` & toleransi per profil; kalau satu sisi belum punya dua level, yang ada saja yang tampil; tiap level menampilkan jumlah sentuhan `disentuh Nx`), dan Seasonality bulanan 5 tahun (mean, median, winrate, n, bar dua arah, insight paling cuan/rugi/konsisten); hasil dari `chronos-calc/v2` dengan degradasi per blok.
@@ -23,6 +23,7 @@ di atas data Indodax nyata.
 go run ./cmd/newchronos                 # TUI, tab BTC/ETH/SOL dari Indodax
 go run ./cmd/newchronos btc --plain     # laporan teks
 go run ./cmd/newchronos btc --json      # laporan JSON
+go run ./cmd/newchronos btc --csv       # laporan CSV (siap spreadsheet)
 go run ./cmd/newchronos btc --ascii     # border/chart ASCII
 go run ./cmd/newchronos btc --refresh   # paksa ambil ulang, abaikan cache
 go run ./cmd/newchronos --list-themes   # daftar nama tema

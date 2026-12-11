@@ -50,6 +50,7 @@ func run(argv []string) int {
 	var (
 		plain      = fs.Bool("plain", false, "cetak laporan polos, tanpa TUI")
 		asJSON     = fs.Bool("json", false, "cetak laporan sebagai JSON")
+		asCSV      = fs.Bool("csv", false, "cetak laporan sebagai CSV")
 		noColor    = fs.Bool("no-color", false, "matikan warna (juga lewat NO_COLOR)")
 		ascii      = fs.Bool("ascii", false, "border dan chart memakai karakter ASCII")
 		theme      = fs.String("theme", "dark", "nama tema TUI (lihat --list-themes)")
@@ -92,6 +93,9 @@ func run(argv []string) int {
 	}
 	if *asJSON {
 		mode = "json"
+	}
+	if *asCSV {
+		mode = "csv"
 	}
 
 	raw := *symbol
@@ -139,6 +143,14 @@ func run(argv []string) int {
 		fmt.Println(string(b))
 		return 0
 
+	case "csv":
+		rep, code := build(loader, raw, *refresh)
+		if code != 0 {
+			return code
+		}
+		fmt.Print(render.CSV(rep))
+		return 0
+
 	case "plain":
 		rep, code := build(loader, raw, *refresh)
 		if code != 0 {
@@ -156,13 +168,18 @@ func run(argv []string) int {
 		return 0
 
 	default:
+		themeName := *theme
+		if themeName == "dark" && cfg.Theme != "" {
+			themeName = cfg.Theme
+		}
 		opts := tui.Options{
-			Theme:   *theme,
-			NoColor: noCol,
-			ASCII:   *ascii,
-			Symbols: cfg.Symbols,
-			Loader:  loader,
-			Keys:    cfg.Keys,
+			Theme:      themeName,
+			NoColor:    noCol,
+			ASCII:      *ascii,
+			Symbols:    cfg.Symbols,
+			Loader:     loader,
+			Keys:       cfg.Keys,
+			ConfigPath: *cfgPath,
 		}
 		if raw != "" {
 			sym, err := market.Parse(raw)
@@ -212,11 +229,13 @@ Pemakaian:
   newchronos [simbol]              buka TUI (default di TTY)
   newchronos BTC --plain           laporan teks untuk pipe/scrollback
   newchronos BTC --json            laporan JSON
+  newchronos BTC --csv             laporan CSV (siap dibuka di spreadsheet)
   newchronos mini BTC              alias --plain
 
 Flag:
   --plain            cetak laporan polos
   --json             cetak laporan JSON
+  --csv              cetak laporan CSV
   --no-color         monokrom (menghormati NO_COLOR)
   --ascii            border/chart ASCII
   --theme NAMA       tema TUI (lihat --list-themes)
@@ -242,7 +261,7 @@ Keybind TUI (default, bisa diganti lewat "keys" di config):
 // `newchronos BTC --json` tetap bekerja (flag.Parse berhenti di argumen non-flag).
 func normalizeArgs(argv []string) []string {
 	boolFlags := map[string]bool{
-		"--plain": true, "--json": true, "--no-color": true,
+		"--plain": true, "--json": true, "--csv": true, "--no-color": true,
 		"--ascii": true, "--refresh": true, "--mouse": true,
 		"--list-themes": true, "--version": true,
 		"--help": true, "-h": true,

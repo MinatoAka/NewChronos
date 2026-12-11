@@ -236,3 +236,17 @@ func TestCompactMoney(t *testing.T) {
 		}
 	}
 }
+
+func TestCSVExport(t *testing.T) {
+	rep := dummy(t)
+	out := CSV(rep)
+	if !strings.Contains(out, "symbol,BTC/IDR") {
+		t.Errorf("CSV harus memuat simbol: %s", out)
+	}
+	if !strings.Contains(out, "SMA") || !strings.Contains(out, "EMA") || !strings.Contains(out, "SR") {
+		t.Errorf("CSV harus memuat SMA/EMA/SR: %s", out)
+	}
+	if !strings.Contains(out, "CHART") || !strings.Contains(out, "SEASONALITY") {
+		t.Errorf("CSV harus memuat CHART/SEASONALITY: %s", out)
+	}
+}

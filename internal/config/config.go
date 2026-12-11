@@ -39,12 +39,16 @@ type Config struct {
 	HistoryDays int
 	// Keys berisi override keybind TUI (aksi → nama tombol Bubble Tea).
 	Keys map[string]string
+	// Theme adalah nama tema TUI yang dipilih pengguna (disimpan di config.json).
+	// Nilai kosong berarti pakai default "dark".
+	Theme string
 }
 
 type rawConfig struct {
 	Cache              string                `json:"cache"`
 	Symbols            []string              `json:"symbols"`
 	Profile            string                `json:"profile"`
+	Theme              string                `json:"theme,omitempty"`
 	HTTPTimeoutSeconds int                   `json:"http_timeout_seconds"`
 	HistoryDays        int                   `json:"history_days"`
 	Profiles           map[string]rawProfile `json:"profiles"`
@@ -124,6 +128,35 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
+// Save menulis konfigurasi ke path agar tetap tersimpan untuk sesi berikutnya.
+// Pengaturan yang tidak ingin ditimpa (mis. keybind) diabaikan dan tetap diisi
+// dari file asli.
+func (c *Config) Save(path string) error {
+	if path == "" {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	var raw rawConfig
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(b, &raw); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		raw.Theme = c.Theme
+	case errors.Is(err, fs.ErrNotExist):
+		raw.Theme = c.Theme
+	default:
+		return fmt.Errorf("%s: %w", path, err)
+	}
+
+	out, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return err
+	}
+	out = append(out, '\n')
+	return os.WriteFile(path, out, 0o644)
+}
+
 func merge(cfg *Config, raw rawConfig) {
 	if raw.Cache != "" {
 		cfg.CachePath = raw.Cache
@@ -139,6 +172,9 @@ func merge(cfg *Config, raw rawConfig) {
 	}
 	if raw.HistoryDays > 0 {
 		cfg.HistoryDays = raw.HistoryDays
+	}
+	if raw.Theme != "" {
+		cfg.Theme = raw.Theme
 	}
 	if len(raw.Keys) > 0 {
 		cfg.Keys = make(map[string]string, len(raw.Keys))
