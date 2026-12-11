@@ -6,6 +6,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/MinatoAka/NewChronos/internal/version"
 )
 
 var fixed = time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
@@ -146,6 +148,21 @@ func TestSidebarHiddenWhenNarrow(t *testing.T) {
 	}
 	if _, sideW := m.panes(100); sideW == 0 {
 		t.Error("sidebar harus tampil di 100 kolom")
+	}
+}
+
+func TestSidebarFooter(t *testing.T) {
+	m := newTest(100, 30)
+	const innerH = 28
+	lines := m.sidebarLines(24, innerH)
+	if len(lines) != innerH {
+		t.Fatalf("sidebar lines = %d, mau %d", len(lines), innerH)
+	}
+	if got := lines[len(lines)-1]; !strings.Contains(got, "AKa Project™") {
+		t.Errorf("baris terakhir = %q, mau credit AKa Project™", got)
+	}
+	if got := lines[len(lines)-2]; !strings.Contains(got, "v"+version.Version) {
+		t.Errorf("baris kedua terakhir = %q, mau versi v%s", got, version.Version)
 	}
 }
 

@@ -5,7 +5,7 @@ Alat teknikal terminal untuk memetakan satu simbol saham atau kripto pada satu w
 Status: **M5 — v1 selesai.** SMA + EMA + cross + S&R mingguan + Seasonality aktif
 di atas data Indodax nyata.
 
-- Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`.
+- Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`. Sidebar kanan menampilkan versi dan credit `AKa Project™` di bagian paling bawah.
 - Tema: registry 10 varian (Tokyo Night, Light, Catppuccin, Gruvbox, Nord, Dracula,
   One Dark, Solarized, GitHub, Monochrome) dengan picker preview langsung di
   `ctrl+p → Ganti tema…`; keybind bisa di-override lewat `config.json`; toast

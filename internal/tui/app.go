@@ -19,6 +19,7 @@ import (
 	"github.com/MinatoAka/NewChronos/internal/market"
 	"github.com/MinatoAka/NewChronos/internal/render"
 	"github.com/MinatoAka/NewChronos/internal/report"
+	"github.com/MinatoAka/NewChronos/internal/version"
 )
 
 // Loader mengambil laporan untuk satu simbol. Implementasi produksi ada di
@@ -741,7 +742,7 @@ func (m *Model) mainView(w, bodyH int) string {
 	if m.focus == focusSidebar {
 		sideBorder = m.theme.BorderFocus
 	}
-	right := drawBox("simbol · cache", m.sidebarLines(sideW-4),
+	right := drawBox("simbol · cache", m.sidebarLines(sideW-4, bodyH-2),
 		sideW, bodyH, sideBorder, m.theme.Muted, m.theme.ASCII)
 
 	ll := strings.Split(left, "\n")
@@ -856,7 +857,38 @@ func (m *Model) metrics() (w, bodyH, mainW, sideW int) {
 	return
 }
 
-func (m *Model) sidebarLines(width int) []string {
+func (m *Model) sidebarLines(width, height int) []string {
+	out := m.sidebarContent(width)
+
+	credit := "AKa Project™"
+	if m.theme.ASCII {
+		credit = "AKa Project(TM)"
+	}
+	footer := []string{
+		m.theme.Muted.Render("v" + version.Version),
+		m.theme.Muted.Render(credit),
+	}
+	if height <= 0 {
+		return out
+	}
+	if height < len(footer) {
+		footer = footer[len(footer)-height:]
+	}
+	room := height - len(footer)
+	if room > 0 {
+		footer = append([]string{""}, footer...)
+		room--
+	}
+	if len(out) > room {
+		out = out[:room]
+	}
+	for len(out) < room {
+		out = append(out, "")
+	}
+	return append(out, footer...)
+}
+
+func (m *Model) sidebarContent(width int) []string {
 	var out []string
 	out = append(out, m.theme.Muted.Render("TAB"))
 	for i, t := range m.tabs {

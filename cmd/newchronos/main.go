@@ -26,9 +26,8 @@ import (
 	"github.com/MinatoAka/NewChronos/internal/report"
 	"github.com/MinatoAka/NewChronos/internal/source"
 	"github.com/MinatoAka/NewChronos/internal/tui"
+	"github.com/MinatoAka/NewChronos/internal/version"
 )
-
-const version = "0.1.0"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -68,7 +67,7 @@ func run(argv []string) int {
 		return 2
 	}
 	if *showVer {
-		fmt.Println("newchronos", version)
+		fmt.Println("newchronos", version.Version)
 		return 0
 	}
 	if *showHelp {
@@ -236,7 +235,7 @@ Keybind TUI (default, bisa diganti lewat "keys" di config):
   ?                  bantuan
   tab / shift+tab    tab berikutnya / sebelumnya
   j k g G            scroll
-`, version)
+`, version.Version)
 }
 
 // normalizeArgs memindahkan flag ke depan posisional, supaya bentuk alami
