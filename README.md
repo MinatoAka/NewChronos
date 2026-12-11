@@ -12,7 +12,7 @@ di atas data Indodax nyata.
   untuk notifikasi; scroll roda mouse opsional (`--mouse`).
 - Data v1: candle harian Indodax lewat endpoint chart `tradingview/history_v2?tf=1D`.
 - Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback ketat `sr_weeks` & toleransi per profil; kalau satu sisi belum punya dua level, yang ada saja yang tampil; tiap level menampilkan jumlah sentuhan `disentuh Nx`), dan Seasonality bulanan 5 tahun (mean, median, winrate, n, bar dua arah, insight paling cuan/rugi/konsisten); hasil dari `chronos-calc/v2` dengan degradasi per blok.
-- Grafik harga: garis close `chart_days` candle terakhir (default 90, bisa diubah di config atau `--chart-days`) dalam braille halus, EMA cepat/lambat sebagai titik putus-putus, sumbu Y ringkas (`rb`/`jt`/`M`), tanggal awal/akhir, dan fallback plot sel ASCII di mode `--ascii`. Sidebar menampilkan sparkline tren mini di samping tiap simbol.
+- Grafik harga: garis close `chart_days` candle terakhir (default 90, bisa diubah di config atau `--chart-days`) dalam braille halus, EMA cepat/lambat sebagai titik putus-putus, sumbu Y ringkas (`rb`/`jt`/`M`), tanggal awal/akhir, dan fallback plot sel ASCII di mode `--ascii`. Sidebar menampilkan sparkline tren mini garis braille di samping tiap simbol.
 - Cache: `cache.json` ber-TTL (kripto 5 menit), prune 7 hari, mode stale saat sumber gagal (di TUI ditandai ⚠ + toast). Tanpa database.
 - Saham (FT Markets / Nasdaq) fase 2.
 - Tanpa screening, backtest, atau sinyal trading.

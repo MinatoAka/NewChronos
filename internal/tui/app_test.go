@@ -301,7 +301,7 @@ func TestSidebarSparkline(t *testing.T) {
 	found := false
 	for _, ln := range lines {
 		for _, r := range ln {
-			if r >= '▁' && r <= '█' {
+			if r >= '\u2800' && r <= '\u28ff' {
 				found = true
 				break
 			}

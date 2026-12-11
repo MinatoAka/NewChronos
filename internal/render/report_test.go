@@ -251,25 +251,66 @@ func TestCSVExport(t *testing.T) {
 	}
 }
 
+// brailleMeanY menghitung rata-rata baris titik yang terisi pada satu sel
+// braille (y kecil = titik di atas). Dipakai untuk memeriksa arah garis.
+func brailleMeanY(r rune) float64 {
+	mask := r - 0x2800
+	bits := [][2]rune{{0x01, 0x08}, {0x02, 0x10}, {0x04, 0x20}, {0x40, 0x80}}
+	sum, n := 0, 0
+	for y, pair := range bits {
+		for _, bit := range pair {
+			if mask&bit != 0 {
+				sum += y
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return float64(sum) / float64(n)
+}
+
 func TestSparkline(t *testing.T) {
 	up := Sparkline([]float64{1, 2, 3, 4, 5, 6, 7, 8}, 8, false)
-	if len([]rune(up)) != 8 {
-		t.Errorf("sparkline naik = %q, mau 8 kolom", up)
+	runes := []rune(up)
+	if len(runes) != 8 {
+		t.Fatalf("sparkline naik = %q, mau 8 kolom", up)
 	}
-	if []rune(up)[0] >= []rune(up)[7] {
-		t.Errorf("sparkline naik harus mengecil ke membesar: %q", up)
+	for _, r := range runes {
+		if r < 0x2800 || r > 0x28FF {
+			t.Errorf("sparkline unicode harus braille, dapat %q di %q", r, up)
+		}
 	}
+	if brailleMeanY(runes[0]) <= brailleMeanY(runes[7]) {
+		t.Errorf("sparkline naik harus mulai di bawah dan berakhir di atas: %q", up)
+	}
+
+	down := Sparkline([]float64{8, 7, 6, 5, 4, 3, 2, 1}, 8, false)
+	dr := []rune(down)
+	if len(dr) != 8 || brailleMeanY(dr[0]) >= brailleMeanY(dr[7]) {
+		t.Errorf("sparkline turun harus mulai di atas dan berakhir di bawah: %q", down)
+	}
+
 	flat := Sparkline([]float64{5, 5, 5}, 3, false)
-	if flat != "▅▅▅" {
-		t.Errorf("sparkline datar = %q, mau tengah", flat)
+	if flat != "⠤⠤⠤" {
+		t.Errorf("sparkline datar = %q, mau garis tengah braille", flat)
 	}
+
 	asc := Sparkline([]float64{1, 9, 3}, 6, true)
+	if len([]rune(asc)) != 6 {
+		t.Errorf("sparkline ASCII = %q, mau 6 kolom", asc)
+	}
 	for _, r := range asc {
 		if r > 127 {
 			t.Errorf("sparkline ASCII bocor non-ASCII %q di %q", r, asc)
 		}
 	}
+
 	if got := Sparkline([]float64{1}, 6, false); got != "" {
 		t.Errorf("sparkline 1 titik harus kosong, dapat %q", got)
+	}
+	if got := Sparkline([]float64{1, 2}, 0, false); got != "" {
+		t.Errorf("sparkline lebar 0 harus kosong, dapat %q", got)
 	}
 }
