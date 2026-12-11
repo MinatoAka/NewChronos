@@ -45,27 +45,29 @@ type Config struct {
 	Theme string
 }
 
+// rawConfig adalah bentuk JSON config.json. Tag omitempty menjaga Save tetap
+// bersih: field kosong/nol tidak ditulis ulang ke file pengguna.
 type rawConfig struct {
-	Cache              string                `json:"cache"`
-	Symbols            []string              `json:"symbols"`
-	Profile            string                `json:"profile"`
+	Cache              string                `json:"cache,omitempty"`
+	Symbols            []string              `json:"symbols,omitempty"`
+	Profile            string                `json:"profile,omitempty"`
 	Theme              string                `json:"theme,omitempty"`
-	HTTPTimeoutSeconds int                   `json:"http_timeout_seconds"`
-	HistoryDays        int                   `json:"history_days"`
-	Profiles           map[string]rawProfile `json:"profiles"`
-	Keys               map[string]string     `json:"keys"`
+	HTTPTimeoutSeconds int                   `json:"http_timeout_seconds,omitempty"`
+	HistoryDays        int                   `json:"history_days,omitempty"`
+	Profiles           map[string]rawProfile `json:"profiles,omitempty"`
+	Keys               map[string]string     `json:"keys,omitempty"`
 }
 
 type rawProfile struct {
-	SMA                   []int    `json:"sma"`
-	EMAFast               int      `json:"ema_fast"`
-	EMASlow               int      `json:"ema_slow"`
-	SRWeeks               int      `json:"sr_weeks"`
-	SRTolerancePct        float64  `json:"sr_tolerance_pct"`
-	SRClusterTolerancePct *float64 `json:"sr_cluster_tolerance_pct"`
-	ChartDays             int      `json:"chart_days"`
-	SeasonYears           int      `json:"season_years"`
-	CacheTTLMinutes       int      `json:"cache_ttl_minutes"`
+	SMA                   []int    `json:"sma,omitempty"`
+	EMAFast               int      `json:"ema_fast,omitempty"`
+	EMASlow               int      `json:"ema_slow,omitempty"`
+	SRWeeks               int      `json:"sr_weeks,omitempty"`
+	SRTolerancePct        float64  `json:"sr_tolerance_pct,omitempty"`
+	SRClusterTolerancePct *float64 `json:"sr_cluster_tolerance_pct,omitempty"`
+	ChartDays             int      `json:"chart_days,omitempty"`
+	SeasonYears           int      `json:"season_years,omitempty"`
+	CacheTTLMinutes       int      `json:"cache_ttl_minutes,omitempty"`
 }
 
 // Default mengembalikan konfigurasi v1. Profil stock sudah disiapkan untuk

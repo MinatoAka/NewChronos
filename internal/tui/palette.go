@@ -23,10 +23,10 @@ func paletteItems() []paletteItem {
 		{"sidebar", "Toggle sidebar", "^X b"},
 		{"cache", "Lihat cache", "^X c"},
 		{"export", "Ekspor JSON", "^X e"},
-		{"export_csv", "Ekspor CSV", "^X E"},
+		{"export_csv", "Ekspor CSV", ""},
 		{"theme", "Ganti tema", ""},
 		{"help", "Bantuan", "?"},
-		{"quit", "Keluar", "^X q"},
+		{"quit", "Keluar", "ctrl+c"},
 	}
 }
 
