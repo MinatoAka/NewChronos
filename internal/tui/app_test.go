@@ -201,17 +201,79 @@ func TestRefreshResetsScroll(t *testing.T) {
 	}
 }
 
-func TestThemeToggle(t *testing.T) {
+func TestThemePickerPreviewAndApply(t *testing.T) {
 	m := newTest(100, 30)
-	if !m.theme.Dark {
-		t.Fatal("default harus gelap")
+	if m.theme.Name != "dark" || !m.theme.Dark {
+		t.Fatalf("tema awal = %+v", m.theme)
 	}
 	m.runCommand("theme")
-	if m.theme.Dark {
-		t.Error("toggle harus jadi terang")
+	if !m.themePick.open {
+		t.Fatal("perintah tema harus membuka picker")
 	}
+	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	if m.theme.Name != "light" || m.theme.Dark {
+		t.Errorf("preview harus ikut kursor: %+v", m.theme)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.themePick.open || m.theme.Name != "light" {
+		t.Errorf("enter harus menerapkan light (name=%q open=%v)", m.theme.Name, m.themePick.open)
+	}
+	if got := strings.Count(m.View(), "\n") + 1; got != 30 {
+		t.Errorf("view setelah ganti tema = %d baris", got)
+	}
+}
+
+func TestThemePickerCancelRestores(t *testing.T) {
+	m := newTest(100, 30)
 	m.runCommand("theme")
-	if !m.theme.Dark {
-		t.Error("toggle kedua harus kembali gelap")
+	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.theme.Name != "dark" {
+		t.Errorf("esc harus mengembalikan dark, dapat %q", m.theme.Name)
+	}
+}
+
+func TestKeyOverride(t *testing.T) {
+	m := New(Options{
+		NoColor: true,
+		Keys:    map[string]string{"leader": "ctrl+a"},
+		Now:     func() time.Time { return fixed },
+	})
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
+	if m.leader {
+		t.Error("ctrl+x harus nonaktif setelah override")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlA})
+	if !m.leader {
+		t.Error("ctrl+a harus menjadi leader")
+	}
+}
+
+func TestMouseWheelScrolls(t *testing.T) {
+	m := newTest(80, 12)
+	m.scrollTo(1 << 30)
+	start := m.activeTab().scroll
+	if start < 4 {
+		t.Skip("konten tidak cukup panjang untuk test scroll")
+	}
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	if got := m.activeTab().scroll; got != start-3 {
+		t.Errorf("wheel up: scroll %d, mau %d", got, start-3)
+	}
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	if got := m.activeTab().scroll; got != start {
+		t.Errorf("wheel down: scroll %d, mau %d", got, start)
+	}
+}
+
+func TestToastShowsMessage(t *testing.T) {
+	m := newTest(100, 30)
+	m.setFlash("cache ditulis", false)
+	view := m.View()
+	if !strings.Contains(view, "cache ditulis") {
+		t.Error("toast harus memuat pesan flash")
+	}
+	if got := strings.Count(view, "\n") + 1; got != 30 {
+		t.Errorf("toast mengubah tinggi view: %d baris", got)
 	}
 }

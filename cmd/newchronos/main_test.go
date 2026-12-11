@@ -15,6 +15,7 @@ func TestNormalizeArgs(t *testing.T) {
 		{[]string{"--theme", "light", "BTC"}, []string{"--theme", "light", "BTC"}},
 		{[]string{"BTC", "--theme=light"}, []string{"--theme=light", "BTC"}},
 		{[]string{"--symbol", "eth", "mini"}, []string{"--symbol", "eth", "mini"}},
+		{[]string{"BTC", "--list-themes", "--mouse"}, []string{"--list-themes", "--mouse", "BTC"}},
 		{[]string{"BTC", "--", "--json"}, []string{"BTC", "--json"}},
 	}
 	for _, c := range cases {

@@ -30,47 +30,144 @@ type Theme struct {
 	Warn        lipgloss.Style
 }
 
-// NewTheme membangun palet gelap/terang. Nama selain "light" dianggap gelap.
+// themeSpec adalah satu entri registry tema.
+type themeSpec struct {
+	Name  string // kunci untuk --theme dan config
+	Label string // nama tampilan di picker
+	Dark  bool
+	Mono  bool
+
+	Accent, Muted, Text      string
+	Border, Focus, TabBg     string
+	Up, Down, Warn, StatusBg string
+}
+
+// ThemeInfo adalah ringkasan tema untuk picker dan --list-themes.
+type ThemeInfo struct {
+	Name  string
+	Label string
+	Dark  bool
+	Mono  bool
+}
+
+var themeRegistry = []themeSpec{
+	{
+		Name: "dark", Label: "Tokyo Night", Dark: true,
+		Accent: "#7AA2F7", Muted: "#6B7280", Text: "#C0CAF5",
+		Border: "#2A2F3A", Focus: "#7AA2F7", TabBg: "#24283B",
+		Up: "#9ECE6A", Down: "#F7768E", Warn: "#E0AF68", StatusBg: "#1F2335",
+	},
+	{
+		Name: "light", Label: "Light", Dark: false,
+		Accent: "#2F6FEB", Muted: "#6B7280", Text: "#1F2430",
+		Border: "#C9D1DC", Focus: "#2F6FEB", TabBg: "#DCE7FF",
+		Up: "#0E9F6E", Down: "#D64545", Warn: "#B45309", StatusBg: "#E9EEF6",
+	},
+	{
+		Name: "catppuccin", Label: "Catppuccin Mocha", Dark: true,
+		Accent: "#89B4FA", Muted: "#7F849C", Text: "#CDD6F4",
+		Border: "#313244", Focus: "#89B4FA", TabBg: "#313244",
+		Up: "#A6E3A1", Down: "#F38BA8", Warn: "#F9E2AF", StatusBg: "#181825",
+	},
+	{
+		Name: "gruvbox", Label: "Gruvbox Dark", Dark: true,
+		Accent: "#83A598", Muted: "#928374", Text: "#EBDBB2",
+		Border: "#3C3836", Focus: "#FABD2F", TabBg: "#3C3836",
+		Up: "#B8BB26", Down: "#FB4934", Warn: "#FABD2F", StatusBg: "#282828",
+	},
+	{
+		Name: "nord", Label: "Nord", Dark: true,
+		Accent: "#88C0D0", Muted: "#7B88A1", Text: "#D8DEE9",
+		Border: "#3B4252", Focus: "#88C0D0", TabBg: "#3B4252",
+		Up: "#A3BE8C", Down: "#BF616A", Warn: "#EBCB8B", StatusBg: "#2E3440",
+	},
+	{
+		Name: "dracula", Label: "Dracula", Dark: true,
+		Accent: "#BD93F9", Muted: "#6272A4", Text: "#F8F8F2",
+		Border: "#44475A", Focus: "#8BE9FD", TabBg: "#44475A",
+		Up: "#50FA7B", Down: "#FF5555", Warn: "#F1FA8C", StatusBg: "#282A36",
+	},
+	{
+		Name: "onedark", Label: "One Dark", Dark: true,
+		Accent: "#61AFEF", Muted: "#5C6370", Text: "#ABB2BF",
+		Border: "#3E4451", Focus: "#61AFEF", TabBg: "#2C313A",
+		Up: "#98C379", Down: "#E06C75", Warn: "#E5C07B", StatusBg: "#21252B",
+	},
+	{
+		Name: "solarized", Label: "Solarized Dark", Dark: true,
+		Accent: "#268BD2", Muted: "#586E75", Text: "#839496",
+		Border: "#073642", Focus: "#2AA198", TabBg: "#073642",
+		Up: "#859900", Down: "#DC322F", Warn: "#B58900", StatusBg: "#002B36",
+	},
+	{
+		Name: "github", Label: "GitHub Light", Dark: false,
+		Accent: "#0969DA", Muted: "#57606A", Text: "#24292F",
+		Border: "#D0D7DE", Focus: "#0969DA", TabBg: "#DDF4FF",
+		Up: "#1A7F37", Down: "#CF222E", Warn: "#9A6700", StatusBg: "#F6F8FA",
+	},
+	{
+		Name: "mono", Label: "Monochrome", Dark: true, Mono: true,
+	},
+}
+
+// Themes mengembalikan daftar tema untuk picker dan --list-themes.
+func Themes() []ThemeInfo {
+	out := make([]ThemeInfo, 0, len(themeRegistry))
+	for _, s := range themeRegistry {
+		out = append(out, ThemeInfo{Name: s.Name, Label: s.Label, Dark: s.Dark, Mono: s.Mono})
+	}
+	return out
+}
+
+func lookupTheme(name string) (themeSpec, bool) {
+	for _, s := range themeRegistry {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return themeSpec{}, false
+}
+
+// NewTheme membangun palet dari registry. Nama tak dikenal jatuh ke "dark"
+// supaya config lama atau salah ketik tidak membuat TUI gagal start.
 func NewTheme(name string, noColor, ascii bool) Theme {
-	t := Theme{Name: name, Dark: name != "light", NoColor: noColor, ASCII: ascii}
-	if noColor {
+	spec, ok := lookupTheme(name)
+	if !ok {
+		spec, _ = lookupTheme("dark")
+	}
+	t := Theme{Name: spec.Name, Dark: spec.Dark, NoColor: noColor || spec.Mono, ASCII: ascii}
+	if t.NoColor {
 		return t
 	}
 
-	var (
-		accent, muted, text, border, focus, tabBg string
-		up, down, warn, statusBg                  string
-	)
-	if t.Dark {
-		accent, muted, text = "#7AA2F7", "#6B7280", "#C0CAF5"
-		border, focus, tabBg = "#2A2F3A", "#7AA2F7", "#24283B"
-		up, down, warn, statusBg = "#9ECE6A", "#F7768E", "#E0AF68", "#1F2335"
-	} else {
-		accent, muted, text = "#2F6FEB", "#6B7280", "#1F2430"
-		border, focus, tabBg = "#C9D1DC", "#2F6FEB", "#DCE7FF"
-		up, down, warn, statusBg = "#0E9F6E", "#D64545", "#B45309", "#E9EEF6"
-	}
-
-	t.Accent = lipgloss.NewStyle().Foreground(lipgloss.Color(accent))
-	t.Muted = lipgloss.NewStyle().Foreground(lipgloss.Color(muted))
-	t.Text = lipgloss.NewStyle().Foreground(lipgloss.Color(text))
-	t.Border = lipgloss.NewStyle().Foreground(lipgloss.Color(border))
-	t.BorderFocus = lipgloss.NewStyle().Foreground(lipgloss.Color(focus))
+	t.Accent = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Accent))
+	t.Muted = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Muted))
+	t.Text = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Text))
+	t.Border = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Border))
+	t.BorderFocus = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Focus))
 	t.TabActive = lipgloss.NewStyle().
-		Background(lipgloss.Color(tabBg)).
-		Foreground(lipgloss.Color(accent)).
+		Background(lipgloss.Color(spec.TabBg)).
+		Foreground(lipgloss.Color(spec.Accent)).
 		Bold(true)
-	t.TabIdle = lipgloss.NewStyle().Foreground(lipgloss.Color(muted))
+	t.TabIdle = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Muted))
 	t.StatusBar = lipgloss.NewStyle().
-		Background(lipgloss.Color(statusBg)).
-		Foreground(lipgloss.Color(text))
+		Background(lipgloss.Color(spec.StatusBg)).
+		Foreground(lipgloss.Color(spec.Text))
 	t.StatusHint = lipgloss.NewStyle().
-		Background(lipgloss.Color(statusBg)).
-		Foreground(lipgloss.Color(muted))
-	t.Up = lipgloss.NewStyle().Foreground(lipgloss.Color(up))
-	t.Down = lipgloss.NewStyle().Foreground(lipgloss.Color(down))
-	t.Warn = lipgloss.NewStyle().Foreground(lipgloss.Color(warn)).Bold(true)
+		Background(lipgloss.Color(spec.StatusBg)).
+		Foreground(lipgloss.Color(spec.Muted))
+	t.Up = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Up))
+	t.Down = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Down))
+	t.Warn = lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Warn)).Bold(true)
 
-	t.Report = render.DefaultStyles(t.Dark)
+	t.Report = render.Styles{
+		Enabled: true,
+		Title:   lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Text)).Bold(true),
+		Dim:     lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Muted)),
+		Up:      lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Up)),
+		Down:    lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Down)),
+		Accent:  lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Accent)),
+		Warn:    lipgloss.NewStyle().Foreground(lipgloss.Color(spec.Warn)),
+	}
 	return t
 }

@@ -107,3 +107,35 @@ func TestLoadLegacyToleranceOnly(t *testing.T) {
 		t.Errorf("cluster = %v, harus mengikuti toleransi 1.25", p.SRClusterTolerancePct)
 	}
 }
+
+func TestLoadKeyOverride(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	err := os.WriteFile(path, []byte(`{
+		"keys": {"leader": "ctrl+a", "help": "h"}
+	}`), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Keys["leader"] != "ctrl+a" || cfg.Keys["help"] != "h" {
+		t.Errorf("keys = %+v", cfg.Keys)
+	}
+}
+
+func TestLoadRejectsBadKeys(t *testing.T) {
+	for name, body := range map[string]string{
+		"aksi":   `{"keys": {"tidak_ada": "x"}}`,
+		"kosong": `{"keys": {"leader": "  "}}`,
+	} {
+		path := filepath.Join(t.TempDir(), name+".json")
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path); err == nil {
+			t.Errorf("%s: config harus ditolak", name)
+		}
+	}
+}

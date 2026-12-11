@@ -1,9 +1,8 @@
 // Command newchronos adalah alat teknikal terminal satu simbol.
 //
-// M1 menyambung candle harian Indodax lewat cache.json ber-TTL. Indikator
-// (SMA/EMA/S&R/seasonality) masih n/a dan menyusul di M2–M4; laporan fokus pada
-// harga, sumber, umur cache, dan jumlah candle. Semua mode (TUI, plain, JSON)
-// memakai report.Report yang sama.
+// Candle harian diambil dari Indodax lewat cache.json ber-TTL, lalu SMA, EMA +
+// cross, S&R mingguan, dan seasonality dihitung dengan degradasi per blok.
+// Semua mode (TUI, plain, JSON) memakai report.Report yang sama.
 package main
 
 import (
@@ -29,7 +28,7 @@ import (
 	"github.com/MinatoAka/NewChronos/internal/tui"
 )
 
-const version = "0.1.0-m1"
+const version = "0.1.0"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -50,17 +49,19 @@ func run(argv []string) int {
 	fs := flag.NewFlagSet("newchronos", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	var (
-		plain    = fs.Bool("plain", false, "cetak laporan polos, tanpa TUI")
-		asJSON   = fs.Bool("json", false, "cetak laporan sebagai JSON")
-		noColor  = fs.Bool("no-color", false, "matikan warna (juga lewat NO_COLOR)")
-		ascii    = fs.Bool("ascii", false, "border dan chart memakai karakter ASCII")
-		theme    = fs.String("theme", "dark", "tema TUI: dark atau light")
-		symbol   = fs.String("symbol", "", "simbol, mis. BTC atau eth/idr")
-		cfgPath  = fs.String("config", "config.json", "file konfigurasi (opsional)")
-		cacheTo  = fs.String("cache", "", "timpa lokasi cache.json")
-		refresh  = fs.Bool("refresh", false, "abaikan cache segar, ambil ulang dari sumber")
-		showVer  = fs.Bool("version", false, "cetak versi lalu keluar")
-		showHelp = fs.Bool("help", false, "cetak bantuan lalu keluar")
+		plain      = fs.Bool("plain", false, "cetak laporan polos, tanpa TUI")
+		asJSON     = fs.Bool("json", false, "cetak laporan sebagai JSON")
+		noColor    = fs.Bool("no-color", false, "matikan warna (juga lewat NO_COLOR)")
+		ascii      = fs.Bool("ascii", false, "border dan chart memakai karakter ASCII")
+		theme      = fs.String("theme", "dark", "nama tema TUI (lihat --list-themes)")
+		symbol     = fs.String("symbol", "", "simbol, mis. BTC atau eth/idr")
+		cfgPath    = fs.String("config", "config.json", "file konfigurasi (opsional)")
+		cacheTo    = fs.String("cache", "", "timpa lokasi cache.json")
+		refresh    = fs.Bool("refresh", false, "abaikan cache segar, ambil ulang dari sumber")
+		mouse      = fs.Bool("mouse", false, "aktifkan scroll roda mouse")
+		listThemes = fs.Bool("list-themes", false, "cetak daftar tema lalu keluar")
+		showVer    = fs.Bool("version", false, "cetak versi lalu keluar")
+		showHelp   = fs.Bool("help", false, "cetak bantuan lalu keluar")
 	)
 	fs.Usage = func() { usage(os.Stderr) }
 	if err := fs.Parse(normalizeArgs(argv)); err != nil {
@@ -72,6 +73,19 @@ func run(argv []string) int {
 	}
 	if *showHelp {
 		usage(os.Stdout)
+		return 0
+	}
+	if *listThemes {
+		for _, t := range tui.Themes() {
+			tag := "dark"
+			switch {
+			case t.Mono:
+				tag = "mono"
+			case !t.Dark:
+				tag = "light"
+			}
+			fmt.Printf("%-12s %-18s %s\n", t.Name, t.Label, tag)
+		}
 		return 0
 	}
 	if *plain {
@@ -149,6 +163,7 @@ func run(argv []string) int {
 			ASCII:   *ascii,
 			Symbols: cfg.Symbols,
 			Loader:  loader,
+			Keys:    cfg.Keys,
 		}
 		if raw != "" {
 			sym, err := market.Parse(raw)
@@ -158,7 +173,11 @@ func run(argv []string) int {
 			}
 			opts.Symbols = []string{sym.String()}
 		}
-		p := tea.NewProgram(tui.New(opts), tea.WithAltScreen())
+		progOpts := []tea.ProgramOption{tea.WithAltScreen()}
+		if *mouse {
+			progOpts = append(progOpts, tea.WithMouseCellMotion())
+		}
+		p := tea.NewProgram(tui.New(opts), progOpts...)
 		if _, err := p.Run(); err != nil {
 			fmt.Fprintln(os.Stderr, "newchronos:", err)
 			return 1
@@ -188,7 +207,7 @@ func build(loader *job.Loader, raw string, force bool) (report.Report, int) {
 }
 
 func usage(w *os.File) {
-	fmt.Fprintf(w, `newchronos %s — peta teknikal satu simbol (M1 · Indodax)
+	fmt.Fprintf(w, `newchronos %s — peta teknikal satu simbol (v1 · Indodax)
 
 Pemakaian:
   newchronos [simbol]              buka TUI (default di TTY)
@@ -201,7 +220,9 @@ Flag:
   --json             cetak laporan JSON
   --no-color         monokrom (menghormati NO_COLOR)
   --ascii            border/chart ASCII
-  --theme dark|light tema TUI
+  --theme NAMA       tema TUI (lihat --list-themes)
+  --list-themes      cetak daftar tema
+  --mouse            scroll roda mouse
   --symbol BTC       simbol (alternatif argumen posisional)
   --config PATH      file konfigurasi (default config.json, opsional)
   --cache PATH       timpa lokasi cache.json
@@ -209,8 +230,8 @@ Flag:
   --version          cetak versi
   --help             bantuan ini
 
-Keybind TUI:
-  ctrl+p             command palette
+Keybind TUI (default, bisa diganti lewat "keys" di config):
+  ctrl+p             command palette / ganti tema
   ctrl+x             leader (n w b r c e q, panah kiri/kanan)
   ?                  bantuan
   tab / shift+tab    tab berikutnya / sebelumnya
@@ -223,7 +244,8 @@ Keybind TUI:
 func normalizeArgs(argv []string) []string {
 	boolFlags := map[string]bool{
 		"--plain": true, "--json": true, "--no-color": true,
-		"--ascii": true, "--refresh": true, "--version": true,
+		"--ascii": true, "--refresh": true, "--mouse": true,
+		"--list-themes": true, "--version": true,
 		"--help": true, "-h": true,
 	}
 	valueFlags := map[string]bool{

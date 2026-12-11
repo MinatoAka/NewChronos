@@ -15,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/MinatoAka/NewChronos/internal/keymap"
 	"github.com/MinatoAka/NewChronos/internal/market"
 	"github.com/MinatoAka/NewChronos/internal/render"
 	"github.com/MinatoAka/NewChronos/internal/report"
@@ -41,6 +42,8 @@ type Options struct {
 	Symbols []string
 	Loader  Loader
 	Now     func() time.Time
+	// Keys berisi override keybind dari config (aksi → nama tombol).
+	Keys map[string]string
 }
 
 type tab struct {
@@ -58,6 +61,9 @@ type tab struct {
 type Model struct {
 	width, height int
 	theme         Theme
+	noColor       bool
+	ascii         bool
+	keys          keymap.Map
 	loader        Loader
 	spin          spinner.Model
 	tabs          []tab
@@ -69,6 +75,7 @@ type Model struct {
 	help          bool
 	pal           palette
 	prompt        promptState
+	themePick     themePicker
 	flash         string
 	flashErr      bool
 	flashSeq      int
@@ -103,16 +110,25 @@ func New(opts Options) *Model {
 	if now == nil {
 		now = time.Now
 	}
+	keys, err := keymap.New(opts.Keys)
+	if err != nil {
+		// Config sudah memvalidasi; jangan gagal start kalau dipanggil langsung.
+		keys = keymap.Default()
+	}
 	m := &Model{
-		width:   80,
-		height:  24,
-		theme:   NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
-		loader:  opts.Loader,
-		spin:    newSpinner(),
-		sidebar: true,
-		pal:     newPalette(),
-		prompt:  newPrompt(),
-		now:     now,
+		width:     80,
+		height:    24,
+		theme:     NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
+		noColor:   opts.NoColor,
+		ascii:     opts.ASCII,
+		keys:      keys,
+		loader:    opts.Loader,
+		spin:      newSpinner(),
+		sidebar:   true,
+		pal:       newPalette(),
+		prompt:    newPrompt(),
+		themePick: newThemePicker(),
+		now:       now,
 	}
 
 	symbols := opts.Symbols
@@ -169,14 +185,25 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.prompt.open {
 			return m.updatePrompt(msg)
 		}
+		if m.themePick.open {
+			return m.updateThemePicker(msg)
+		}
 		if m.help {
-			switch msg.String() {
-			case "esc", "?", "q", "enter", " ":
+			if msg.String() == "esc" || msg.String() == "q" || msg.String() == "enter" || msg.String() == " " ||
+				m.keys.Has("help", msg.String()) {
 				m.help = false
 			}
 			return m, nil
 		}
 		return m.handleKey(msg)
+	case tea.MouseMsg:
+		switch msg.Button {
+		case tea.MouseButtonWheelUp:
+			m.scrollBy(-3)
+		case tea.MouseButtonWheelDown:
+			m.scrollBy(3)
+		}
+		return m, nil
 	case leaderExpireMsg:
 		if msg.seq == m.leaderSeq {
 			m.leader = false
@@ -208,53 +235,57 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	if m.leader {
 		m.leader = false
-		switch k {
-		case "q":
+		switch {
+		case m.keys.Has("quit", k):
 			return m, tea.Quit
-		case "n":
+		case m.keys.Has("open", k):
 			return m, m.prompt.show()
-		case "w":
+		case m.keys.Has("close", k):
 			return m, m.closeTab()
-		case "b":
+		case m.keys.Has("sidebar", k):
 			m.sidebar = !m.sidebar
 			m.addLog("sidebar " + onOff(m.sidebar))
 			return m, nil
-		case "r":
+		case m.keys.Has("refresh", k):
 			return m, m.refresh()
-		case "c":
+		case m.keys.Has("cache", k):
 			return m, m.setFlash(m.cacheInfo(), false)
-		case "e":
+		case m.keys.Has("export", k):
 			return m, m.exportJSON()
-		case "left":
+		case m.keys.Has("focus_left", k):
 			m.focus = focusReport
 			return m, nil
-		case "right":
+		case m.keys.Has("focus_right", k):
 			m.focus = focusSidebar
 			return m, nil
 		}
 		return m, nil
 	}
 
-	switch k {
-	case "ctrl+c":
+	switch {
+	case m.keys.Has("quit", k):
 		return m, tea.Quit
-	case "ctrl+x":
+	case m.keys.Has("leader", k):
 		m.leader = true
 		m.leaderSeq++
 		seq := m.leaderSeq
 		return m, tea.Tick(leaderTimeout, func(time.Time) tea.Msg { return leaderExpireMsg{seq} })
-	case "ctrl+p":
+	case m.keys.Has("palette", k):
 		return m, m.pal.show()
-	case "?":
+	case m.keys.Has("help", k):
 		m.help = true
 		return m, nil
-	case "esc":
+	}
+
+	if k == "esc" {
 		m.focus = focusReport
 		return m, nil
-	case "tab", "ctrl+tab", "]":
+	}
+	if m.keys.Has("next_tab", k) {
 		m.cycleTab(1)
 		return m, nil
-	case "shift+tab", "ctrl+shift+tab", "[":
+	}
+	if m.keys.Has("prev_tab", k) {
 		m.cycleTab(-1)
 		return m, nil
 	}
@@ -341,6 +372,55 @@ func (m *Model) updatePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func (m *Model) updateThemePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc", "ctrl+p":
+		m.theme = m.themePick.original
+		m.themePick.hide()
+		return m, m.setFlash("tema dibatalkan", false)
+	case "enter":
+		it, ok := m.themePick.selected()
+		m.themePick.hide()
+		if !ok {
+			return m, nil
+		}
+		m.theme = m.previewTheme(it.Name)
+		m.addLog("tema: " + it.Label)
+		return m, m.setFlash("tema: "+it.Label, false)
+	case "up", "ctrl+k":
+		m.themePick.move(-1)
+		m.previewSelectedTheme()
+		return m, nil
+	case "down", "ctrl+j":
+		m.themePick.move(1)
+		m.previewSelectedTheme()
+		return m, nil
+	case "tab":
+		m.themePick.move(1)
+		m.previewSelectedTheme()
+		return m, nil
+	case "shift+tab":
+		m.themePick.move(-1)
+		m.previewSelectedTheme()
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.themePick.input, cmd = m.themePick.input.Update(msg)
+	m.themePick.refilter()
+	m.previewSelectedTheme()
+	return m, cmd
+}
+
+func (m *Model) previewSelectedTheme() {
+	if it, ok := m.themePick.selected(); ok {
+		m.theme = m.previewTheme(it.Name)
+	}
+}
+
+func (m *Model) previewTheme(name string) Theme {
+	return NewTheme(name, m.noColor, m.ascii)
+}
+
 func (m *Model) runCommand(id string) tea.Cmd {
 	switch id {
 	case "quit":
@@ -363,7 +443,7 @@ func (m *Model) runCommand(id string) tea.Cmd {
 	case "export":
 		return m.exportJSON()
 	case "theme":
-		return m.toggleTheme()
+		return m.themePick.show(m.theme)
 	case "help":
 		m.help = true
 	}
@@ -459,15 +539,6 @@ func (m *Model) exportJSON() tea.Cmd {
 	return m.setFlash("gagal ekspor: "+err.Error(), true)
 }
 
-func (m *Model) toggleTheme() tea.Cmd {
-	name := "light"
-	if !m.theme.Dark {
-		name = "dark"
-	}
-	m.theme = NewTheme(name, m.theme.NoColor, m.theme.ASCII)
-	return m.setFlash("tema: "+name, false)
-}
-
 func (m *Model) setFlash(s string, isErr bool) tea.Cmd {
 	m.flash = s
 	m.flashErr = isErr
@@ -510,16 +581,54 @@ func (m *Model) View() string {
 		body = center(m.pal.view(m.theme, w, bodyH), w, bodyH)
 	case m.prompt.open:
 		body = center(m.prompt.view(m.theme, w, bodyH), w, bodyH)
+	case m.themePick.open:
+		body = center(m.themePick.view(m.theme, w, bodyH), w, bodyH)
 	case m.help:
 		body = center(m.helpView(w, bodyH), w, bodyH)
 	default:
 		body = m.mainView(w, bodyH)
+		if m.flash != "" {
+			body = m.toastOverlay(body, w, bodyH)
+		}
 	}
 	view := header + "\n" + body + "\n" + status
 	if m.theme.ASCII {
 		view = render.ASCIIString(view)
 	}
 	return view
+}
+
+// toastOverlay menempelkan notifikasi kecil di kanan bawah body tanpa
+// mengubah tinggi layout. Notifikasi juga tetap tampil di status bar, jadi
+// pesan tidak hilang saat overlay lain dibuka.
+func (m *Model) toastOverlay(body string, areaW, areaH int) string {
+	maxW := areaW - 8
+	if maxW < 6 {
+		return body
+	}
+	msg := ansi.Truncate(m.flash, maxW, "…")
+	msgW := ansi.StringWidth(msg)
+	style, border := m.theme.Text, m.theme.BorderFocus
+	if m.flashErr {
+		style, border = m.theme.Down, m.theme.Down
+	}
+	box := drawBox("", []string{" " + style.Render(msg) + " "}, msgW+6, 3,
+		border, m.theme.Accent.Bold(true), m.theme.ASCII)
+
+	lines := strings.Split(body, "\n")
+	tlines := strings.Split(box, "\n")
+	if len(lines) < len(tlines) {
+		return body
+	}
+	startY := len(lines) - len(tlines)
+	startX := areaW - ansi.StringWidth(tlines[0])
+	if startX < 0 {
+		startX = 0
+	}
+	for i, tl := range tlines {
+		lines[startY+i] = padRight(strings.Repeat(" ", startX)+tl, areaW)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m *Model) termsize() (int, int) {
@@ -544,7 +653,7 @@ func (m *Model) headerView(w int) string {
 	if m.theme.ASCII {
 		mark = "*"
 	}
-	line := m.theme.Accent.Bold(true).Render(mark+" NewChronos") + m.theme.Muted.Render(" m1")
+	line := m.theme.Accent.Bold(true).Render(mark+" NewChronos") + m.theme.Muted.Render(" v1")
 	for i, t := range m.tabs {
 		label := " " + t.sym.String() + " "
 		if i == m.active {
@@ -570,6 +679,8 @@ func (m *Model) statusView(w int) string {
 		mode = "PALETTE"
 	case m.prompt.open:
 		mode = "INPUT"
+	case m.themePick.open:
+		mode = "THEME"
 	case m.help:
 		mode = "HELP"
 	case m.leader:
@@ -591,7 +702,8 @@ func (m *Model) statusView(w int) string {
 
 	right := ""
 	if w >= 76 {
-		right = m.theme.Muted.Render("? help  ^P cmd  ^X leader ")
+		right = m.theme.Muted.Render(fmt.Sprintf("%s help  %s cmd  %s leader ",
+			m.keys.Primary("help"), m.keys.Primary("palette"), m.keys.Primary("leader")))
 	}
 
 	leftW, rightW := ansi.StringWidth(left), ansi.StringWidth(right)
@@ -801,29 +913,32 @@ func (m *Model) helpView(areaW, areaH int) string {
 	}
 	groups := []group{
 		{"Navigasi", [][2]string{
-			{"ctrl+p", "command palette"},
-			{"?", "tampilkan / tutup bantuan"},
-			{"tab / shift+tab", "tab berikutnya / sebelumnya"},
+			{m.keys.Primary("palette"), "command palette"},
+			{m.keys.Primary("help"), "tampilkan / tutup bantuan"},
+			{m.keys.Primary("next_tab") + " / " + m.keys.Primary("prev_tab"), "tab berikutnya / sebelumnya"},
 			{"j / k", "scroll satu baris"},
 			{"pgup / pgdn", "scroll satu layar"},
 			{"g / G", "ke atas / ke bawah"},
 			{"esc", "tutup overlay / kembali ke laporan"},
-			{"ctrl+c", "keluar"},
+			{m.keys.Primary("quit"), "keluar"},
 		}},
-		{"Leader (ctrl+x)", [][2]string{
-			{"n", "buka simbol (tab baru)"},
-			{"w", "tutup tab aktif"},
-			{"b", "toggle sidebar"},
-			{"r", "refresh laporan"},
-			{"c", "lihat status cache"},
-			{"e", "ekspor laporan aktif ke JSON"},
-			{"← / →", "fokus pane laporan / sidebar"},
-			{"q", "keluar"},
+		{"Leader (" + m.keys.Primary("leader") + ")", [][2]string{
+			{m.keys.Primary("open"), "buka simbol (tab baru)"},
+			{m.keys.Primary("close"), "tutup tab aktif"},
+			{m.keys.Primary("sidebar"), "toggle sidebar"},
+			{m.keys.Primary("refresh"), "refresh laporan"},
+			{m.keys.Primary("cache"), "lihat status cache"},
+			{m.keys.Primary("export"), "ekspor laporan aktif ke JSON"},
+			{m.keys.Primary("focus_left") + " / " + m.keys.Primary("focus_right"), "fokus pane laporan / sidebar"},
+			{m.keys.Primary("quit"), "keluar"},
 		}},
 		{"Tampilan", [][2]string{
+			{"ctrl+p → tema", "pilih tema (preview langsung)"},
+			{"--theme NAMA", "tema awal; lihat --list-themes"},
 			{"--plain / --json", "mode non-TUI"},
 			{"--no-color", "monokrom"},
 			{"--ascii", "border dan chart ASCII"},
+			{"--mouse", "aktifkan scroll roda mouse"},
 		}},
 	}
 
@@ -850,7 +965,7 @@ func (m *Model) helpView(areaW, areaH int) string {
 			lines = append(lines, "  "+key+strings.Repeat(" ", gap)+m.theme.Muted.Render(row[1]))
 		}
 	}
-	lines = append(lines, "", m.theme.Muted.Render("M1 · data Indodax · esc untuk menutup"))
+	lines = append(lines, "", m.theme.Muted.Render("v1 · data Indodax · esc untuk menutup"))
 
 	maxH := areaH - 4
 	if maxH < 6 {

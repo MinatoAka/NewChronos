@@ -12,6 +12,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/MinatoAka/NewChronos/internal/keymap"
 	"github.com/MinatoAka/NewChronos/internal/market"
 )
 
@@ -36,6 +37,8 @@ type Config struct {
 	Profiles    map[string]Profile
 	HTTPTimeout time.Duration
 	HistoryDays int
+	// Keys berisi override keybind TUI (aksi → nama tombol Bubble Tea).
+	Keys map[string]string
 }
 
 type rawConfig struct {
@@ -45,6 +48,7 @@ type rawConfig struct {
 	HTTPTimeoutSeconds int                   `json:"http_timeout_seconds"`
 	HistoryDays        int                   `json:"history_days"`
 	Profiles           map[string]rawProfile `json:"profiles"`
+	Keys               map[string]string     `json:"keys"`
 }
 
 type rawProfile struct {
@@ -136,6 +140,12 @@ func merge(cfg *Config, raw rawConfig) {
 	if raw.HistoryDays > 0 {
 		cfg.HistoryDays = raw.HistoryDays
 	}
+	if len(raw.Keys) > 0 {
+		cfg.Keys = make(map[string]string, len(raw.Keys))
+		for action, key := range raw.Keys {
+			cfg.Keys[action] = key
+		}
+	}
 	for name, rp := range raw.Profiles {
 		p, ok := cfg.Profiles[name]
 		if !ok {
@@ -196,6 +206,9 @@ func (c *Config) Validate() error {
 	}
 	if c.HistoryDays < 365 {
 		return errors.New("config: history_days minimal 365")
+	}
+	if _, err := keymap.New(c.Keys); err != nil {
+		return fmt.Errorf("config: %w", err)
 	}
 	if len(c.Profiles) == 0 {
 		return errors.New("config: profiles kosong")

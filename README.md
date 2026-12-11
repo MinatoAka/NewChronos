@@ -2,10 +2,14 @@
 
 Alat teknikal terminal untuk memetakan satu simbol saham atau kripto pada satu waktu.
 
-Status: **M4 — SMA + EMA + cross + S&R mingguan + Seasonality aktif di atas data
-Indodax nyata.** Tinggal M5 (polish).
+Status: **M5 — v1 selesai.** SMA + EMA + cross + S&R mingguan + Seasonality aktif
+di atas data Indodax nyata.
 
 - Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`.
+- Tema: registry 10 varian (Tokyo Night, Light, Catppuccin, Gruvbox, Nord, Dracula,
+  One Dark, Solarized, GitHub, Monochrome) dengan picker preview langsung di
+  `ctrl+p → Ganti tema…`; keybind bisa di-override lewat `config.json`; toast
+  untuk notifikasi; scroll roda mouse opsional (`--mouse`).
 - Data v1: candle harian Indodax lewat endpoint chart `tradingview/history_v2?tf=1D`.
 - Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback & toleransi per profil; lookback diperluas otomatis kalau R1/R2/S1/S2 belum lengkap; tiap level menampilkan jumlah sentuhan `disentuh Nx`), dan Seasonality bulanan 5 tahun (mean, median, winrate, n, bar dua arah, insight paling cuan/rugi/konsisten); hasil dari `chronos-calc/v2` dengan degradasi per blok.
 - Cache: `cache.json` ber-TTL (kripto 5 menit), prune 7 hari, mode stale saat sumber gagal. Tanpa database.
@@ -20,6 +24,9 @@ go run ./cmd/newchronos btc --plain     # laporan teks
 go run ./cmd/newchronos btc --json      # laporan JSON
 go run ./cmd/newchronos btc --ascii     # border/chart ASCII
 go run ./cmd/newchronos btc --refresh   # paksa ambil ulang, abaikan cache
+go run ./cmd/newchronos --list-themes   # daftar nama tema
+go run ./cmd/newchronos --theme nord    # mulai dengan tema Nord
+go run ./cmd/newchronos --mouse         # scroll roda mouse di TUI
 ```
 
 Tanpa TTY, mode TUI otomatis jatuh ke plain. Cache ditulis di `cache.json` pada
@@ -37,6 +44,12 @@ di direktori kerja (bisa diganti dengan `--config PATH`). Contoh:
   "symbols": ["BTC/IDR", "ETH/IDR"],
   "profile": "crypto",
   "history_days": 1855,
+  "keys": {
+    "leader": "ctrl+x",
+    "palette": "ctrl+p",
+    "next_tab": "tab",
+    "prev_tab": "shift+tab"
+  },
   "profiles": {
     "crypto": {
       "sma": [20, 50, 200],
@@ -60,11 +73,19 @@ Kalau `sr_cluster_tolerance_pct` tidak diisi, nilainya mengikuti
 `sr_tolerance_pct`. Salin [`config.example.json`](config.example.json) ke
 `config.json` lalu sesuaikan.
 
+Objek `keys` opsional berisi override keybind TUI. Nama aksi yang valid:
+`leader`, `palette`, `help`, `quit`, `next_tab`, `prev_tab`, `open`, `close`,
+`sidebar`, `refresh`, `cache`, `export`, `focus_left`, `focus_right`. Nilainya
+nama tombol Bubble Tea (`ctrl+x`, `shift+tab`, `?`, `left`, …). Override
+mengganti seluruh alias aksi tersebut.
+
 ## Keybind TUI
 
-`ctrl+p` palette, `ctrl+x` leader (`n` tab baru, `w` tutup, `b` sidebar,
-`r` refresh, `c` status cache, `e` ekspor JSON, `q` keluar), `?` bantuan,
-`tab`/`shift+tab` pindah tab.
+`ctrl+p` palette (termasuk **Ganti tema…** dengan preview), `ctrl+x` leader
+(`n` tab baru, `w` tutup, `b` sidebar, `r` refresh, `c` status cache, `e` ekspor
+JSON, `q` keluar), `?` bantuan, `tab`/`shift+tab` pindah tab. Semua tombol di
+atas bisa diganti lewat `keys`; bantuan di dalam TUI selalu menampilkan binding
+yang aktif.
 
 ## Verifikasi
 
@@ -80,4 +101,4 @@ tidak mendukung VMA range.)
 
 Rencana milestone ada di [`docs/blueprint.md`](docs/blueprint.md) §9:
 M0 skeleton → M1 Indodax + cache + plain → M2 SMA/EMA/cross →
-M3 S&R mingguan → **M4 Seasonality (selesai)** → M5 polish; fase 2 saham.
+M3 S&R mingguan → M4 Seasonality → **M5 polish (selesai, v1)**; fase 2 saham.
