@@ -1,65 +1,222 @@
+<p align="center">
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.27.3%2B-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.3+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="Lisensi MIT"></a>
+  <a href="https://saweria.co/AKaAturDompet"><img src="https://img.shields.io/badge/Support-Saweria-FF5722?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white" alt="Dukung via Saweria"></a>
+</p>
+
 # NewChronos
 
-Alat teknikal terminal untuk memetakan satu simbol saham atau kripto pada satu waktu.
+NewChronos adalah aplikasi terminal berbasis Go untuk memetakan satu simbol
+kripto Indodax dalam satu tampilan: grafik harga, SMA, EMA dan cross,
+support/resistance mingguan, serta seasonality bulanan.
 
-Status: **M5 — v1 selesai.** SMA + EMA + cross + S&R mingguan + Seasonality aktif
-di atas data Indodax nyata.
+> [!NOTE]
+> Versi 0.1.0 merupakan rilis v1 yang berfokus pada kripto IDR melalui
+> Indodax. Dukungan saham direncanakan pada fase berikutnya.
 
-- Antarmuka: TUI full-screen ala OpenCode (Go + Bubble Tea), plus mode `--plain`/`--json`/`--csv`. Sidebar kanan menampilkan versi dan credit `AKa Project™` di bagian paling bawah.
-- Tema: registry 10 varian (Tokyo Night, Light, Catppuccin, Gruvbox, Nord, Dracula,
-  One Dark, Solarized, GitHub, Monochrome) dengan picker preview langsung di
-  `ctrl+p → Ganti tema…` (pilihan tersimpan otomatis ke `config.json`); keybind bisa di-override lewat `config.json`; toast
-  untuk notifikasi; scroll roda mouse opsional (`--mouse`).
-- Data v1: candle harian Indodax lewat endpoint chart `tradingview/history_v2?tf=1D`.
-- Indikator: SMA per profil, EMA cepat/lambat + tren, cross harga vs EMA dalam 5 candle terakhir, S&R dari swing high/low mingguan (lookback ketat `sr_weeks` & toleransi per profil; kalau satu sisi belum punya dua level, yang ada saja yang tampil; tiap level menampilkan jumlah sentuhan `disentuh Nx`), dan Seasonality bulanan 5 tahun (mean, median, winrate, n, bar dua arah, insight paling cuan/rugi/konsisten); hasil dari `chronos-calc/v2` dengan degradasi per blok.
-- Grafik harga: garis close `chart_days` candle terakhir (default 90, bisa diubah di config atau `--chart-days`) dalam braille halus, EMA cepat/lambat sebagai titik putus-putus, sumbu Y ringkas (`rb`/`jt`/`M`), tanggal awal/akhir, dan fallback plot sel ASCII di mode `--ascii`. Sidebar menampilkan sparkline tren mini garis braille di samping tiap simbol.
-- Cache: `cache.json` ber-TTL (kripto 5 menit), prune 7 hari, mode stale saat sumber gagal (di TUI ditandai ⚠ + toast). Tanpa database.
-- Saham (FT Markets / Nasdaq) fase 2.
-- Tanpa screening, backtest, atau sinyal trading.
+## Fitur
 
-## Coba
+- **TUI interaktif** ala OpenCode dengan tab simbol, sidebar, command palette,
+  bantuan, toast, dan scroll roda mouse opsional.
+- **Grafik harga braille** untuk close `chart_days` candle terakhir, dilengkapi
+  overlay EMA cepat/lambat dan sumbu harga ringkas.
+- **Indikator teknikal** SMA per profil, EMA cepat/lambat beserta tren, dan
+  cross harga terhadap EMA pada lima candle terakhir.
+- **Support & resistance mingguan** dari swing high/low dengan lookback ketat
+  sesuai `sr_weeks`, toleransi yang dapat dikonfigurasi, jarak dari harga, dan
+  jumlah sentuhan setiap level.
+- **Seasonality bulanan** berdasarkan mean, median, win rate, dan jumlah data
+  per bulan, lengkap dengan insight bulan terbaik, terburuk, dan paling
+  konsisten.
+- **Sparkline tren mini** di samping setiap simbol pada sidebar TUI.
+- **10 tema bawaan** dengan preview langsung melalui command palette. Pilihan
+  tema tersimpan ke `config.json`.
+- **Keybind dapat di-customize** melalui `config.json`.
+- **Output fleksibel**, yaitu TUI, plain text, JSON, CSV, dan mode ASCII.
+- **Cache lokal tanpa database**, lengkap dengan mode stale apabila sumber
+  data gagal diakses.
+- Setiap blok laporan dapat mengalami degradasi secara mandiri apabila data
+  belum mencukupi, tanpa menggagalkan blok lainnya.
 
-```bash
-go run ./cmd/newchronos                 # TUI, tab BTC/ETH/SOL dari Indodax
-go run ./cmd/newchronos btc --plain     # laporan teks
-go run ./cmd/newchronos btc --json      # laporan JSON
-go run ./cmd/newchronos btc --csv       # laporan CSV (siap spreadsheet)
-go run ./cmd/newchronos btc --ascii     # border/chart ASCII
-go run ./cmd/newchronos btc --refresh   # paksa ambil ulang, abaikan cache
-go run ./cmd/newchronos --list-themes   # daftar nama tema
-go run ./cmd/newchronos --theme nord    # mulai dengan tema Nord
-go run ./cmd/newchronos --mouse         # scroll roda mouse di TUI
+NewChronos bukan screener, backtester, atau pemberi sinyal beli/jual. Aplikasi
+ini dirancang sebagai alat bantu membaca konteks teknikal dari data historis.
+
+## Contoh Output
+
+Contoh output plain lengkap untuk BTC/IDR (angka mengikuti data pasar saat contoh dibuat):
+
+```text
+BTC/IDR
+indodax · profil crypto 20/50/200 · ema 20/50 · cache 3m · adjusted tidak · 11 Des 2026
+859.782.000  (-0,6%)
+
+Chart · 90 candle
+13 Sep 2026 – 11 Des 2026 · ● close · ema20 + ema50
+  1,54 M ┤       ⢀⠏⠉⠒⠒⠤⠒⠒⠤⡤⠤⡒⠒⡒⠉⠍⠉⠦⣀⠤⠤⠤⣀⠤⣀⣄⣀⣄⣀⠤⠤⠖⠤⣄⣀⣄⣀⣀⠤⡀ ⡀ ⡀ ⣀
+         │⣀⠤⣀⣀⣀⠖⠍⠉⠄ ⡂ ⡁ ⠅ ⠄ ⠄ ⠂ ⠂ ⠂ ⠁ ⠁ ⠁ ⠁ ⠁ ⠁ ⠁ ⠁ ⠁ ⠁ ⠉⠉⠓⠉⠓⠒⠉⠦⠥⠤⣁⣀⠃⣀⠂ ⡂ ⠄ ⠄ ⡀
+         │⠂ ⠂ ⠂ ⠁ ⠁                                                 ⠉ ⠓⣄  ⠁ ⠂ ⠄ ⡁ ⠁ ⠂ ⠂ ⠄ ⠄ ⡀
+         │                                                              ⠓⠒⠒⠒⠤⣀  ⣀⣀⠁ ⠂ ⠂ ⠄ ⠄   ⠁ ⠂ ⠄
+         │                                                                    ⠓⠉  ⠉⠉⠉⠉⠉⠉⠉⠉⠲⡀⠁ ⠄ ⡀
+         │                                                                                 ⠳⡀    ⣤⠁
+802,5 jt ┤                                                                                  ⠙⣄⠖⠉⠉ ⠓⠒
+         └──────────────────────────────────────────────────────────────────────────────────────────
+          13 Sep 2026                                                                    11 Des 2026
+
+SMA 20  1.005.985.100 ↓   50  1.203.298.180 ↓   200  1.256.988.095 ↓
+EMA 20  990.234.687   50  1.142.648.918   tren Bearish
+Cross — (tidak ada cross fresh)
+
+S&R mingguan · 52 minggu · tol 1,0% · cluster 2,0%
+  1.290.198.000  R2  ·····················●  +50,1%  disentuh 1x
+  1.196.216.000  R1  ·················●····  +39,1%  disentuh 2x
+    859.782.000  ▸   ···◆··················  harga
+    776.398.000  S1  ●·····················  -9,7%   disentuh 1x
+
+Seasonality · 5 tahun · 60 bulan
+Mar                  ███████|██         μ +9,2%  m +6,8%  n=5  win 80%
+Okt                  ████████|█         μ +9,0%  m +8,0%  n=5  win 60%
+Jul                  ███████|           μ +6,7%  m +7,3%  n=5  win 80%
+Feb                  ██|███             μ +4,7%  m +2,2%  n=5  win 60%
+Sep                  █████|             μ +4,7%  m +5,1%  n=5  win 80%
+Jan                  ██|██              μ +3,7%  m +1,7%  n=5  win 60%
+Apr                  █|                 μ +0,3%  m +0,8%  n=5  win 60%
+Mei                 |█                  μ -0,4%  m -0,9%  n=5  win 40%
+Des               |███                  μ -2,2%  m -2,6%  n=5  win 40%
+Nov  |             ███                  μ -2,2%  m -16,2%  n=5  win 40%
+Agu         |    █████                  μ -4,2%  m -9,6%  n=5  win 20%
+Jun        ████|██████                  μ -9,8%  m -6,5%  n=5  win 40%
+     ────────────────┼────────────────
+                     0%
+
+  • Paling cuan (mean): Mar (+9,2%)
+  • Paling rugi (mean): Jun (-9,8%)
+  • Paling konsisten (winrate): Mar (80%)
+
+catatan:
+  - 1856 candle harian · 2021-11-12 → 2026-12-11
+  - candle hari ini masih berjalan
+  - S&R: 52 minggu terakhir hanya punya 2 resistance dan 1 support
 ```
 
-Tanpa TTY, mode TUI otomatis jatuh ke plain. Cache ditulis di `cache.json` pada
-direktori kerja (bisa ditimpa dengan `--cache PATH`).
+## Persyaratan
 
-## Konfigurasi (opsional)
+- Go 1.27.3 atau lebih baru untuk membangun dari source.
+- Koneksi internet saat mengambil atau memperbarui data dari Indodax.
+- TTY untuk mode TUI. Tanpa TTY, aplikasi otomatis menggunakan mode plain.
 
-Tanpa `config.json`, default dipakai: simbol `BTC/IDR ETH/IDR SOL/IDR`, profil
-`crypto 20/50/200`, TTL 5 menit, history 5 tahun. File dibaca dari `config.json`
-di direktori kerja (bisa diganti dengan `--config PATH`). Contoh:
+Tidak dibutuhkan API key.
+
+## Instalasi dan Menjalankan
+
+Kloning repository lalu bangun binary:
+
+```bash
+git clone https://github.com/MinatoAka/NewChronos.git
+cd NewChronos
+go build -o chronos ./cmd/newchronos
+```
+
+Jalankan TUI dengan simbol default dari konfigurasi:
+
+```bash
+./chronos
+```
+
+Buka satu simbol tertentu:
+
+```bash
+./chronos btc
+./chronos eth/idr
+```
+
+Untuk pengembangan tanpa build terpisah:
+
+```bash
+go run ./cmd/newchronos btc --plain
+```
+
+## Penggunaan
+
+| Tujuan | Contoh |
+|---|---|
+| TUI interaktif | `./chronos btc` |
+| Laporan plain text | `./chronos btc --plain` |
+| Alias plain | `./chronos mini btc` |
+| Laporan JSON | `./chronos btc --json` |
+| Laporan CSV | `./chronos btc --csv` |
+| Mode ASCII | `./chronos btc --plain --ascii` |
+| Paksa ambil data baru | `./chronos btc --refresh` |
+| Atur jumlah candle grafik | `./chronos btc --chart-days 180` |
+| Daftar tema | `./chronos --list-themes` |
+| Gunakan tema tertentu | `./chronos --theme nord` |
+| Aktifkan mouse di TUI | `./chronos --mouse` |
+| Cetak versi aplikasi | `./chronos --version` |
+
+Contoh penyimpanan output:
+
+```bash
+./chronos sol/idr --json > sol.json
+./chronos eth --csv > eth.csv
+./chronos btc --plain > btc.txt
+```
+
+Flag dan keybind lengkap dapat dilihat dengan:
+
+```bash
+./chronos --help
+```
+
+### Mode Output
+
+- **TUI** adalah mode default saat dijalankan pada TTY.
+- **Plain** cocok untuk pipe, scrollback terminal, dan penyimpanan sebagai teks.
+- **JSON** memakai struktur laporan yang stabil dan cocok untuk integrasi.
+- **CSV** cocok dibuka di spreadsheet. Nilai persen disimpan sebagai desimal,
+  misalnya `2,5%` menjadi `0.025`.
+- **ASCII** mengganti border, grafik braille, dan sparkline dengan karakter
+  ASCII untuk terminal atau font yang terbatas.
+
+Di dalam TUI, laporan aktif juga dapat diekspor ke JSON atau CSV melalui
+command palette. File hasil ekspor disimpan di direktori kerja dengan nama
+`newchronos_<simbol>.json` atau `newchronos_<simbol>.csv` (mis. `newchronos_btc.json`).
+
+## Konfigurasi
+
+Konfigurasi bersifat opsional. Tanpa `config.json`, NewChronos menggunakan
+default berikut:
+
+- Simbol: `BTC/IDR`, `ETH/IDR`, dan `SOL/IDR`
+- Profil: `crypto`
+- Periode SMA: `20`, `50`, `200`
+- EMA cepat/lambat: `20/50`
+- Grafik harga: 90 candle
+- Riwayat data: 1.855 hari
+- Cache TTL kripto: 5 menit
+
+Untuk menggunakan file kustom:
+
+```bash
+cp config.example.json config.json
+./chronos --config config.json
+```
+
+Contoh konfigurasi singkat:
 
 ```json
 {
-  "cache": "cache.json",
   "symbols": ["BTC/IDR", "ETH/IDR"],
   "profile": "crypto",
+  "theme": "nord",
   "history_days": 1855,
-  "keys": {
-    "leader": "ctrl+x",
-    "palette": "ctrl+p",
-    "next_tab": "tab",
-    "prev_tab": "shift+tab"
-  },
   "profiles": {
     "crypto": {
       "sma": [20, 50, 200],
       "ema_fast": 20,
       "ema_slow": 50,
       "sr_weeks": 52,
-      "sr_tolerance_pct": 2.0,
+      "sr_tolerance_pct": 1.0,
       "sr_cluster_tolerance_pct": 2.0,
+      "chart_days": 90,
       "season_years": 5,
       "cache_ttl_minutes": 5
     }
@@ -67,29 +224,124 @@ di direktori kerja (bisa diganti dengan `--config PATH`). Contoh:
 }
 ```
 
-Field yang tidak disebut memakai default. File divalidasi saat start; simbol
-non-IDR, profil yang tidak masuk akal, dan nilai toleransi di bawah 1% ditolak.
-`sr_tolerance_pct` adalah jarak minimum level dari harga; sedangkan
-`sr_cluster_tolerance_pct` adalah lebar penggabungan swing yang berdekatan.
-Kalau `sr_cluster_tolerance_pct` tidak diisi, nilainya mengikuti
-`sr_tolerance_pct`. Salin [`config.example.json`](config.example.json) ke
-`config.json` lalu sesuaikan.
+### Field Konfigurasi
 
-Objek `keys` opsional berisi override keybind TUI. Nama aksi yang valid:
-`leader`, `palette`, `help`, `quit`, `next_tab`, `prev_tab`, `open`, `close`,
-`sidebar`, `refresh`, `cache`, `export`, `focus_left`, `focus_right`. Nilainya
-nama tombol Bubble Tea (`ctrl+x`, `shift+tab`, `?`, `left`, …). Override
-mengganti seluruh alias aksi tersebut.
+| Field | Keterangan |
+|---|---|
+| `cache` | Lokasi file cache, default `cache.json` |
+| `symbols` | Daftar simbol yang dibuka sebagai tab TUI |
+| `profile` | Profil aktif yang digunakan |
+| `theme` | Tema awal; diperbarui otomatis saat tema dipilih dari TUI |
+| `http_timeout_seconds` | Timeout request data |
+| `history_days` | Jumlah hari candle harian yang diambil |
+| `keys` | Override keybind TUI |
 
-## Keybind TUI
+Field di dalam profil:
 
-`ctrl+p` palette (termasuk **Ganti tema…** dengan preview), `ctrl+x` leader
-(`n` tab baru, `w` tutup, `b` sidebar, `r` refresh, `c` status cache, `e` ekspor
-JSON, `q` keluar), `?` bantuan, `tab`/`shift+tab` pindah tab. Semua tombol di
-atas bisa diganti lewat `keys`; bantuan di dalam TUI selalu menampilkan binding
-yang aktif.
+| Field | Keterangan |
+|---|---|
+| `sma` | Daftar periode SMA, harus menaik dan unik |
+| `ema_fast`, `ema_slow` | Periode EMA cepat dan lambat |
+| `sr_weeks` | Jumlah minggu terakhir untuk menghitung S&R secara ketat |
+| `sr_tolerance_pct` | Jarak minimum level S&R dari harga saat ini (`1–20`) |
+| `sr_cluster_tolerance_pct` | Lebar clustering swing berdekatan (`1–20`) |
+| `chart_days` | Jumlah candle pada grafik harga (`10–365`, default `90`) |
+| `season_years` | Jumlah tahun data untuk seasonality |
+| `cache_ttl_minutes` | Masa segar cache per profil |
 
-## Verifikasi
+Jika `sr_cluster_tolerance_pct` tidak diisi, nilainya mengikuti
+`sr_tolerance_pct`.
+
+File konfigurasi divalidasi saat aplikasi dimulai. Simbol harus berupa
+pasangan IDR yang valid — format `BTC`, `BTCIDR`, maupun `BTC/IDR` diterima —
+periode EMA harus masuk akal, toleransi berada pada rentang yang valid, dan
+`history_days` harus cukup untuk perhitungan seasonality.
+
+### Sumber Data dan Cache
+
+NewChronos mengambil candle harian Indodax melalui endpoint chart
+`tradingview/history_v2?tf=1D`, kemudian menyimpannya di `cache.json`.
+
+Perilaku cache:
+
+- Data yang masih berada dalam TTL profil digunakan tanpa request baru.
+- `--refresh` mengabaikan cache segar dan mengambil data baru.
+- Jika sumber gagal tetapi cache tersedia, cache lama digunakan dan ditandai
+  sebagai stale.
+- Entri cache lama dipangkas setelah tujuh hari.
+- Di TUI, data stale ditandai dengan `⚠` pada sidebar dan toast notifikasi.
+
+Tidak ada database yang digunakan.
+
+## Tema dan Keybind
+
+Tema bawaan dapat dilihat dengan:
+
+```bash
+./chronos --list-themes
+```
+
+Tersedia tema `dark` (Tokyo Night), `light`, `catppuccin`, `gruvbox`, `nord`,
+`dracula`, `onedark`, `solarized`, `github`, dan `mono`.
+
+Di dalam TUI, tema dapat diganti melalui:
+
+```text
+ctrl+p → Ganti tema
+```
+
+Preview mengikuti pilihan, `enter` menerapkan tema, dan `esc` membatalkan.
+Pilihan yang diterapkan disimpan ke field `theme` pada file konfigurasi aktif
+(`config.json` secara default). Flag `--theme <nama>` tetap dapat digunakan
+sebagai override untuk satu sesi — kecuali nilai `dark` (default flag), yang
+tidak menimpa tema tersimpan dan tetap mengikuti field `theme` di config.
+
+Keybind utama:
+
+| Keybind | Fungsi |
+|---|---|
+| `ctrl+p` | Command palette |
+| `ctrl+x` lalu `n` | Buka simbol baru |
+| `ctrl+x` lalu `w` | Tutup tab |
+| `ctrl+x` lalu `b` | Tampilkan/sembunyikan sidebar |
+| `ctrl+x` lalu `r` | Refresh laporan |
+| `ctrl+x` lalu `c` | Informasi cache |
+| `ctrl+x` lalu `e` | Ekspor JSON |
+| `ctrl+c` | Keluar |
+| `?` | Bantuan |
+| `tab` / `shift+tab` | Pindah tab |
+| `j` / `k` / `g` / `G` | Scroll laporan |
+
+Keybind dapat di-override melalui objek `keys` di `config.json`. Nama aksi
+yang valid beserta contoh lengkapnya tersedia di
+[`config.example.json`](config.example.json). Bantuan di dalam TUI selalu
+menampilkan binding yang sedang aktif.
+
+## Struktur Proyek
+
+```text
+NewChronos/
+├── cmd/newchronos/       # Entrypoint CLI dan pemilihan mode output
+├── internal/
+│   ├── cache/            # cache.json, TTL, pruning, dan mode stale
+│   ├── config/           # Loading, merge, dan validasi config.json
+│   ├── job/              # Penggabungan sumber/cache menjadi report
+│   ├── keymap/           # Definisi dan validasi keybind TUI
+│   ├── market/           # Parsing simbol dan profil pasar
+│   ├── render/           # Renderer plain, CSV, grafik, dan sparkline
+│   ├── report/           # Model laporan dan formatting
+│   ├── source/           # Adapter data Indodax
+│   ├── technical/        # SMA, EMA, cross, S&R, dan seasonality
+│   ├── tui/              # Antarmuka Bubble Tea
+│   └── version/          # Versi rilis aplikasi
+├── docs/blueprint.md     # Blueprint dan keputusan desain
+├── config.example.json   # Contoh konfigurasi lengkap
+└── README.md
+```
+
+## Pengembangan
+
+Jalankan pemeriksaan berikut dari root repository:
 
 ```bash
 gofmt -l .
@@ -97,10 +349,27 @@ go vet ./...
 go test ./...
 ```
 
-Tes memakai `httptest`/cache sementara; tidak butuh API key dan tidak memanggil
-jaringan nyata. (`go test -race` tidak jalan di lingkungan ini: ThreadSanitizer
-tidak mendukung VMA range.)
+Seluruh test berjalan secara offline menggunakan `httptest` dan cache
+sementara. Test tidak membutuhkan API key dan tidak memanggil jaringan nyata.
 
-Rencana milestone ada di [`docs/blueprint.md`](docs/blueprint.md) §9:
-M0 skeleton → M1 Indodax + cache + plain → M2 SMA/EMA/cross →
-M3 S&R mingguan → M4 Seasonality → **M5 polish (selesai, v1)**; fase 2 saham.
+Rencana milestone dan spesifikasi desain tersedia di
+[`docs/blueprint.md`](docs/blueprint.md).
+
+## Roadmap
+
+- [x] Rilis v1 untuk kripto IDR melalui Indodax
+- [x] TUI, plain, JSON, dan CSV
+- [x] SMA, EMA, cross, S&R mingguan, dan seasonality
+- [x] Tema, keybind kustom, ekspor, dan grafik braille
+- [ ] Dukungan saham IDX/US sebagai fase berikutnya
+
+## Dukungan
+
+Jika NewChronos bermanfaat, kamu dapat mendukung pengembangannya melalui
+[Saweria](https://saweria.co/AKaAturDompet).
+
+## Lisensi
+
+NewChronos dilisensikan di bawah [MIT License](LICENSE).
+
+Copyright (c) 2026 AKa.
