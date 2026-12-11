@@ -183,11 +183,19 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 			notes = append(notes, reason.label+": "+reason.text)
 		}
 	}
-	if ta.SR != nil && ta.SR.Weeks > l.profile.SRWeeks {
-		notes = append(notes, fmt.Sprintf(
-			"S&R: lookback profil %d minggu belum lengkap, dipakai seluruh riwayat (%d minggu)",
-			l.profile.SRWeeks, ta.SR.Weeks,
-		))
+	if ta.SR != nil {
+		if ta.SR.Weeks < l.profile.SRWeeks {
+			notes = append(notes, fmt.Sprintf(
+				"S&R: hanya tersedia %d dari %d minggu yang diminta profil",
+				ta.SR.Weeks, l.profile.SRWeeks,
+			))
+		}
+		if r, s := countLevels(ta.SR.Levels); r < 2 || s < 2 {
+			notes = append(notes, fmt.Sprintf(
+				"S&R: %d minggu terakhir hanya punya %d resistance dan %d support",
+				ta.SR.Weeks, r, s,
+			))
+		}
 	}
 
 	return report.Report{
@@ -214,6 +222,18 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 		SeasonReason: ta.Reason.Season,
 		Notes:        notes,
 	}
+}
+
+// countLevels menghitung level resistance dan support pada ladder.
+func countLevels(levels []report.SRLevel) (resistance, support int) {
+	for _, lv := range levels {
+		if strings.HasPrefix(lv.Label, "R") {
+			resistance++
+		} else {
+			support++
+		}
+	}
+	return resistance, support
 }
 
 func profileLabel(p config.Profile) string {

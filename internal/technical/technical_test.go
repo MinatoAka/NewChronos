@@ -241,44 +241,28 @@ func TestSRUsesAvailableWeeks(t *testing.T) {
 	}
 }
 
-func TestSRExpandsLookbackForSupports(t *testing.T) {
-	// Dua tahun pertama di ~50, lalu setahun di ~150, lalu turun ke 100.
-	// Dalam 52 minggu terakhir tidak ada swing low di bawah 100, tetapi low
-	// lama ~50 tetap support yang valid. Lookback harus diperluas.
-	closes := make([]float64, 0, 900)
-	for i := 0; i < 400; i++ {
+func TestSRStrictLookback(t *testing.T) {
+	// Dua setengah tahun pertama di ~50, lalu setahun terakhir di ~100.
+	// Level lama ~50 berada di luar sr_weeks=52, jadi tidak boleh muncul.
+	closes := make([]float64, 0, 1000)
+	for i := 0; i < 600; i++ {
 		closes = append(closes, 50+5*math.Sin(2*math.Pi*float64(i)/20))
 	}
-	for i := 0; i < 460; i++ {
-		closes = append(closes, 150+5*math.Sin(2*math.Pi*float64(i)/20))
-	}
-	for i := 0; i < 40; i++ {
-		closes = append(closes, 150-float64(i)*50/39)
-	}
-	for i := 0; i < 20; i++ {
-		closes = append(closes, 100)
+	for i := 0; i < 400; i++ {
+		closes = append(closes, 100+5*math.Sin(2*math.Pi*float64(i)/20))
 	}
 
 	res := Analyze(makeRows(closes), params([]int{20, 50}, 20, 50))
 	if res.SR == nil {
 		t.Fatalf("S&R nil: %q", res.Reason.SR)
 	}
-	if res.SR.Weeks <= 52 {
-		t.Errorf("lookback tidak diperluas: %d minggu", res.SR.Weeks)
+	if res.SR.Weeks != 52 {
+		t.Errorf("lookback = %d minggu, mau 52 (sr_weeks wajib dipatuhi)", res.SR.Weeks)
 	}
-	var support float64
-	var hasS bool
 	for _, lv := range res.SR.Levels {
-		if strings.HasPrefix(lv.Label, "S") {
-			hasS = true
-			support = lv.Price
+		if lv.Price < 80 || lv.Price > 120 {
+			t.Errorf("level %s = %.0f di luar rentang 52 minggu terakhir (80..120)", lv.Label, lv.Price)
 		}
-	}
-	if !hasS {
-		t.Fatalf("tidak ada support: %+v", res.SR.Levels)
-	}
-	if support > 80 {
-		t.Errorf("support = %.0f, mau level lama ~50", support)
 	}
 }
 

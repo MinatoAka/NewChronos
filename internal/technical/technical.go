@@ -271,7 +271,10 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct, clusterPct floa
 		return nil, fmt.Sprintf("butuh minimal %d minggu (ada %d)", minSRWeeks, len(weekly))
 	}
 
-	// Pakai lookback profil dulu supaya level tetap dekat secara waktu.
+	// Hormati sr_weeks apa adanya. Jangan melebar ke riwayat lama hanya
+	// karena satu sisi belum punya dua level: itu mengubah timeframe yang
+	// diminta profil dan bisa memunculkan level bertahun-tahun lalu.
+	// Kalau butuh level lebih dalam, pengguna tinggal menaikkan sr_weeks.
 	lookback := weeks
 	if lookback > len(weekly) {
 		lookback = len(weekly)
@@ -279,16 +282,6 @@ func srBlock(rows []chronoscalc.Candle, weeks int, tolerancePct, clusterPct floa
 	block, err := srLevels(weekly[len(weekly)-lookback:], tolerancePct, clusterPct)
 	if err != nil {
 		return nil, describe(err)
-	}
-
-	// Kalau salah satu sisi belum punya dua level, coba seluruh riwayat.
-	// Ini yang membuat S1/S2 tetap muncul saat harga berada di low 52 minggu:
-	// low terbaru belum tentu pivot, sedangkan low lama tetap valid sebagai
-	// support. Lookback efektif dilaporkan di SRBlock.Weeks.
-	if lookback < len(weekly) && !srComplete(block) {
-		if full, ferr := srLevels(weekly, tolerancePct, clusterPct); ferr == nil && len(full.Levels) > len(block.Levels) {
-			block = full
-		}
 	}
 	return block, ""
 }
@@ -331,19 +324,6 @@ func srLevels(weekly []chronoscalc.Candle, tolerancePct, clusterPct float64) (*r
 	add(res.Resistances, "R")
 	add(res.Supports, "S")
 	return block, nil
-}
-
-// srComplete true kalau kedua sisi sudah punya dua level.
-func srComplete(block *report.SRBlock) bool {
-	var r, s int
-	for _, lv := range block.Levels {
-		if strings.HasPrefix(lv.Label, "R") {
-			r++
-		} else {
-			s++
-		}
-	}
-	return r >= srMaxLevels && s >= srMaxLevels
 }
 
 // seasonBlock menghitung return bulanan dari maksimum years tahun terakhir.
