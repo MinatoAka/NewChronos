@@ -64,9 +64,9 @@ type Options struct {
 	// CacheTTL dipakai untuk menandai data stale (CacheAge > TTL).
 	// Nol berarti deteksi stale dimatikan.
 	CacheTTL time.Duration
-	// CacheTTLs menimpa TTL per pasar untuk deteksi stale tab lintas pasar.
+	// CacheTTLs menimpa TTL per pasar untuk deteksi stale per profil.
 	CacheTTLs map[market.Market]time.Duration
-	// Market menentukan parser simbol (crypto/idx). Kosong berarti crypto.
+	// Market menentukan profil awal yang aktif (crypto/idx). Kosong berarti crypto.
 	Market market.Market
 	// NoPersist mematikan penulisan daftar simbol ke config.json (dipakai
 	// saat pasar berasal dari flag sesi, bukan dari file config).
@@ -82,6 +82,10 @@ type tab struct {
 	scroll  int
 	seq     int
 	cancel  context.CancelFunc
+	// bare true kalau tab dibuka dari ticker polos di prompt; hanya tab
+	// seperti ini yang boleh ditawarkan pindah ke profil lawan saat
+	// jalurnya tidak punya data.
+	bare bool
 }
 
 // Model adalah root Bubble Tea.
@@ -117,7 +121,13 @@ type Model struct {
 	cacheTTL      time.Duration
 	cacheTTLs     map[market.Market]time.Duration
 	market        market.Market
-	noPersist     bool
+	// profile adalah tab profil yang sedang ditampilkan: semua tab di
+	// dalamnya sepasar, dan input simbol selalu mengikuti profil ini.
+	profile market.Market
+	// lastActiveNative mengingat tab terakhir tiap profil supaya pindah
+	// profil kembali ke simbol yang sedang dilihat.
+	lastActiveNative map[market.Market]string
+	noPersist        bool
 }
 
 const (
@@ -155,27 +165,29 @@ func New(opts Options) *Model {
 		keys = keymap.Default()
 	}
 	m := &Model{
-		width:       80,
-		height:      24,
-		theme:       NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
-		noColor:     opts.NoColor,
-		ascii:       opts.ASCII,
-		keys:        keys,
-		loader:      opts.Loader,
-		spin:        newSpinner(),
-		sidebar:     true,
-		pal:         newPalette(),
-		prompt:      newPrompt(mkt),
-		daysPrompt:  newDaysPrompt(),
-		themePick:   newThemePicker(),
-		now:         now,
-		configPath:  opts.ConfigPath,
-		profileName: opts.Profile,
-		chartDays:   opts.ChartDays,
-		cacheTTL:    opts.CacheTTL,
-		cacheTTLs:   opts.CacheTTLs,
-		market:      mkt,
-		noPersist:   opts.NoPersist,
+		width:            80,
+		height:           24,
+		theme:            NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
+		noColor:          opts.NoColor,
+		ascii:            opts.ASCII,
+		keys:             keys,
+		loader:           opts.Loader,
+		spin:             newSpinner(),
+		sidebar:          true,
+		pal:              newPalette(),
+		prompt:           newPrompt(mkt),
+		daysPrompt:       newDaysPrompt(),
+		themePick:        newThemePicker(),
+		now:              now,
+		configPath:       opts.ConfigPath,
+		profileName:      opts.Profile,
+		chartDays:        opts.ChartDays,
+		cacheTTL:         opts.CacheTTL,
+		cacheTTLs:        opts.CacheTTLs,
+		market:           mkt,
+		profile:          mkt,
+		lastActiveNative: make(map[market.Market]string),
+		noPersist:        opts.NoPersist,
 	}
 
 	symbols := opts.Symbols
@@ -187,30 +199,159 @@ func New(opts Options) *Model {
 		if err != nil || sym.Market != mkt {
 			continue
 		}
-		t := tab{sym: sym, loading: m.loader != nil}
-		if m.loader == nil {
-			t.rep = report.Dummy(sym, now())
-			t.ready = true
-			t.loading = false
-		}
-		m.tabs = append(m.tabs, t)
+		m.tabs = append(m.tabs, m.newTab(sym))
 	}
 	if len(m.tabs) == 0 {
 		defaults := market.DefaultSymbols(mkt)
 		if len(defaults) == 0 {
 			defaults = market.DefaultSymbols(market.Crypto)
 			m.market = market.Crypto
+			m.profile = market.Crypto
 		}
 		sym, _ := market.ParseFor(m.market, defaults[0])
-		t := tab{sym: sym, rep: report.Dummy(sym, now()), ready: true}
-		m.tabs = append(m.tabs, t)
+		m.tabs = append(m.tabs, m.newTab(sym))
 	}
 	if m.loader != nil {
-		m.addLog(fmt.Sprintf("mulai · %d tab, memuat data", len(m.tabs)))
+		m.addLog(fmt.Sprintf("mulai · %d tab · profil %s, memuat data",
+			len(m.tabs), profileLabel(m.profile)))
 	} else {
-		m.addLog(fmt.Sprintf("mulai · %d tab dummy", len(m.tabs)))
+		m.addLog(fmt.Sprintf("mulai · %d tab dummy · profil %s",
+			len(m.tabs), profileLabel(m.profile)))
 	}
 	return m
+}
+
+// newTab membuat satu tab; tanpa Loader langsung berisi data dummy.
+func (m *Model) newTab(sym market.Symbol) tab {
+	t := tab{sym: sym, loading: m.loader != nil}
+	if m.loader == nil {
+		t.rep = report.Dummy(sym, m.now())
+		t.ready = true
+		t.loading = false
+	}
+	return t
+}
+
+// profileLabel adalah nama tab profil untuk satu pasar.
+func profileLabel(mkt market.Market) string {
+	switch mkt {
+	case market.IDX:
+		return "Stock"
+	case market.US:
+		return "US"
+	default:
+		return "Crypto"
+	}
+}
+
+// defaultProfileName adalah nama profil config bawaan untuk satu pasar.
+func defaultProfileName(mkt market.Market) string {
+	switch mkt {
+	case market.IDX:
+		return "stock"
+	case market.US:
+		return "us"
+	default:
+		return "crypto"
+	}
+}
+
+// nextProfile berputar Crypto -> Stock -> US -> Crypto.
+func nextProfile(mkt market.Market) market.Market {
+	switch mkt {
+	case market.Crypto:
+		return market.IDX
+	case market.IDX:
+		return market.US
+	default:
+		return market.Crypto
+	}
+}
+
+// profileTabs mengembalikan indeks global tab-tab di profil aktif.
+func (m *Model) profileTabs() []int {
+	var out []int
+	for i, t := range m.tabs {
+		if t.sym.Market == m.profile {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func (m *Model) profileTabCount() int { return len(m.profileTabs()) }
+
+// seedProfile mengisi profil lain dengan simbol bawaan pasarnya pada kunjungan
+// pertama (atau setelah kosong), lalu memuatnya. Profil yang sudah ada tabnya
+// tidak disentuh.
+func (m *Model) seedProfile(mkt market.Market) tea.Cmd {
+	for _, t := range m.tabs {
+		if t.sym.Market == mkt {
+			return nil
+		}
+	}
+	var cmds []tea.Cmd
+	for _, raw := range market.DefaultSymbols(mkt) {
+		sym, err := market.ParseFor(mkt, raw)
+		if err != nil {
+			continue
+		}
+		m.tabs = append(m.tabs, m.newTab(sym))
+		if m.loader != nil {
+			if cmd := m.loadTab(len(m.tabs)-1, false); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// switchProfile pindah ke tab profil lain: hanya simbol pasar itu yang
+// tampil, dan prompt berikutnya mengikuti jalurnya (Indodax/Yahoo).
+func (m *Model) switchProfile(mkt market.Market) tea.Cmd {
+	if mkt != market.Crypto && mkt != market.IDX && mkt != market.US {
+		return nil
+	}
+	if mkt == m.profile {
+		return m.setFlash("profil "+profileLabel(mkt)+" sudah aktif", false)
+	}
+	if m.lastActiveNative == nil {
+		m.lastActiveNative = make(map[market.Market]string)
+	}
+	if t := m.activeTab(); t != nil {
+		m.lastActiveNative[m.profile] = t.sym.Native
+	}
+	m.profile = mkt
+	m.prompt = newPrompt(mkt)
+
+	var cmds []tea.Cmd
+	if cmd := m.seedProfile(mkt); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+	idxs := m.profileTabs()
+	m.active = 0
+	if len(idxs) > 0 {
+		m.active = idxs[0]
+		if want := m.lastActiveNative[mkt]; want != "" {
+			for _, i := range idxs {
+				if m.tabs[i].sym.Native == want {
+					m.active = i
+					break
+				}
+			}
+		}
+	}
+	m.focus = focusReport
+	m.addLog("profil " + profileLabel(mkt))
+	jalur := "Indodax"
+	switch mkt {
+	case market.IDX:
+		jalur = "Yahoo IDX"
+	case market.US:
+		jalur = "Yahoo universal"
+	}
+	cmds = append(cmds, m.setFlash("profil "+profileLabel(mkt)+" · jalur "+jalur, false))
+	return tea.Batch(cmds...)
 }
 
 // Init memuat semua tab yang belum siap secara paralel.
@@ -305,6 +446,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.sidebar = !m.sidebar
 			m.addLog("sidebar " + onOff(m.sidebar))
 			return m, nil
+		case m.keys.Has("profile", k):
+			return m, m.switchProfile(nextProfile(m.profile))
 		case m.keys.Has("refresh", k):
 			return m, m.refresh()
 		case m.keys.Has("cache", k):
@@ -334,6 +477,12 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case m.keys.Has("help", k):
 		m.help = true
 		return m, nil
+	case m.keys.Has("profile_crypto", k):
+		return m, m.switchProfile(market.Crypto)
+	case m.keys.Has("profile_stock", k):
+		return m, m.switchProfile(market.IDX)
+	case m.keys.Has("profile_us", k):
+		return m, m.switchProfile(market.US)
 	}
 
 	if k == "esc" {
@@ -359,6 +508,22 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.focus = focusReport
 		}
 		return m, nil
+	}
+
+	// Di pane error, tombol polos yang dijanjikan hint benar-benar bekerja:
+	// r coba lagi, n buka simbol lain, enter pindah ke profil lawan untuk
+	// ticker polos yang tidak ada datanya di jalur profil ini.
+	if t := m.activeTab(); t != nil && t.err != nil && !t.ready && !t.loading {
+		switch k {
+		case "enter":
+			if _, ok := oppositeRetryCandidate(t); ok {
+				return m, m.moveActiveTabToOppositeProfile()
+			}
+		case "r":
+			return m, m.refresh()
+		case "n":
+			return m, m.prompt.show()
+		}
 	}
 
 	switch k {
@@ -409,19 +574,45 @@ func (m *Model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// parsePromptSymbol menafsirkan input form "Buka simbol". Bentuk eksplisit
-// selalu menang lintas pasar (BBCA.JK di sesi kripto, BTC/USDT di sesi saham);
-// ticker polos mengikuti pasar sesi.
-func parsePromptSymbol(session market.Market, raw string) (market.Symbol, error) {
+// profileNumber adalah tombol langsung untuk satu profil (1/2/3).
+func profileNumber(mkt market.Market) string {
+	switch mkt {
+	case market.IDX:
+		return "2"
+	case market.US:
+		return "3"
+	default:
+		return "1"
+	}
+}
+
+// parsePromptSymbol menafsirkan input form "Buka simbol" terhadap profil
+// aktif. Ticker polos selalu mengikuti profil (Crypto→Indodax, Stock/US→
+// Yahoo). Bentuk eksplisit dari profil lawan ditolak dengan arahan pindah
+// profil, supaya isi tiap tab profil tidak pernah tercampur.
+func parsePromptSymbol(profile market.Market, raw string) (market.Symbol, bool, error) {
 	v := strings.ToUpper(strings.TrimSpace(raw))
 	v = strings.ReplaceAll(v, " ", "")
-	if market.LooksIDX(v) {
-		return market.ParseFor(market.IDX, v)
+	explicit := market.Market("")
+	switch {
+	case market.LooksIDX(v):
+		explicit = market.IDX
+	case market.LooksUS(v):
+		explicit = market.US
+	case strings.Contains(v, "/") || strings.HasSuffix(v, market.QuoteUSDT) || strings.HasSuffix(v, market.QuoteIDR):
+		explicit = market.Crypto
 	}
-	if strings.Contains(v, "/") || strings.HasSuffix(v, market.QuoteUSDT) || strings.HasSuffix(v, market.QuoteIDR) {
-		return market.ParseFor(market.Crypto, v)
+	if explicit != "" {
+		sym, err := market.ParseFor(explicit, v)
+		if err == nil && profile != explicit {
+			return sym, false, fmt.Errorf(
+				"simbol %s bukan profil %s — pindah ke profil %s dulu (tombol %s / ctrl+x p)",
+				sym.Canonical(), profileLabel(profile), profileLabel(explicit), profileNumber(explicit))
+		}
+		return sym, false, err
 	}
-	return market.ParseFor(session, raw)
+	sym, err := market.ParseFor(profile, raw)
+	return sym, err == nil, err
 }
 
 func (m *Model) updatePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -435,11 +626,11 @@ func (m *Model) updatePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if raw == "" {
 			return m, nil
 		}
-		sym, err := parsePromptSymbol(m.market, raw)
+		sym, bare, err := parsePromptSymbol(m.profile, raw)
 		if err != nil {
 			return m, m.setFlash(err.Error(), true)
 		}
-		return m, m.openSymbol(sym)
+		return m, m.openSymbolBare(sym, bare)
 	}
 	var cmd tea.Cmd
 	m.prompt.input, cmd = m.prompt.input.Update(msg)
@@ -535,6 +726,14 @@ func (m *Model) runCommand(id string) tea.Cmd {
 		m.cycleTab(1)
 	case "prev":
 		m.cycleTab(-1)
+	case "profile_crypto":
+		return m.switchProfile(market.Crypto)
+	case "profile_stock":
+		return m.switchProfile(market.IDX)
+	case "profile_us":
+		return m.switchProfile(market.US)
+	case "profile":
+		return m.switchProfile(nextProfile(m.profile))
 	case "refresh":
 		return m.refresh()
 	case "sidebar":
@@ -558,6 +757,16 @@ func (m *Model) runCommand(id string) tea.Cmd {
 	return nil
 }
 
+// chartDaysProfileName adalah profil config tempat chart days disimpan:
+// profil sesi (--market/config) bila profil aktifnya sama, selain itu profil
+// bawaan profil yang sedang dilihat.
+func (m *Model) chartDaysProfileName() string {
+	if m.profile == m.market && m.profileName != "" {
+		return m.profileName
+	}
+	return defaultProfileName(m.profile)
+}
+
 func (m *Model) setChartDays(n int) tea.Cmd {
 	if n < 10 || n > 365 {
 		return m.setFlash("chart days harus 10..365", true)
@@ -576,7 +785,7 @@ func (m *Model) setChartDays(n int) tea.Cmd {
 		}
 	}
 	if m.configPath != "" {
-		if err := config.SetChartDays(m.configPath, m.profileName, n); err != nil {
+		if err := config.SetChartDays(m.configPath, m.chartDaysProfileName(), n); err != nil {
 			m.addLog("chart days tidak disimpan: " + err.Error())
 		}
 	}
@@ -586,28 +795,39 @@ func (m *Model) setChartDays(n int) tea.Cmd {
 }
 
 func (m *Model) openSymbol(sym market.Symbol) tea.Cmd {
-	for i, t := range m.tabs {
-		if t.sym.Native == sym.Native {
+	return m.openSymbolBare(sym, false)
+}
+
+func (m *Model) openSymbolBare(sym market.Symbol, bare bool) tea.Cmd {
+	if sym.Market != m.profile {
+		return m.setFlash(fmt.Sprintf(
+			"simbol %s bukan profil %s — pindah ke profil %s dulu (tombol %s)",
+			sym.Canonical(), profileLabel(m.profile), profileLabel(sym.Market), profileNumber(sym.Market)), true)
+	}
+	for i := range m.tabs {
+		if m.tabs[i].sym.Native == sym.Native {
+			m.tabs[i].bare = m.tabs[i].bare || bare
 			m.active = i
 			m.focus = focusReport
 			return m.setFlash("tab "+sym.String()+" sudah terbuka", false)
 		}
 	}
-	t := tab{sym: sym, loading: m.loader != nil}
-	if m.loader == nil {
-		t.rep = report.Dummy(sym, m.now())
-		t.ready = true
-		t.loading = false
-	}
+	t := m.newTab(sym)
+	t.bare = bare
 	m.tabs = append(m.tabs, t)
 	m.active = len(m.tabs) - 1
 	m.focus = focusReport
 	m.addLog("buka " + sym.String())
 	if m.configPath != "" {
-		if m.noPersist {
+		switch {
+		case m.noPersist:
 			m.addLog("simbol tidak disimpan: pasar dari --market")
-		} else if err := config.MergeSymbolsFor(m.configPath, m.market, m.tabSymbols()); err != nil {
-			m.addLog("simbol tidak disimpan: " + err.Error())
+		case sym.Market != m.market:
+			m.addLog("simbol profil " + profileLabel(sym.Market) + " hanya sesi ini")
+		default:
+			if err := config.MergeSymbolsFor(m.configPath, m.market, m.tabSymbols()); err != nil {
+				m.addLog("simbol tidak disimpan: " + err.Error())
+			}
 		}
 	}
 
@@ -623,17 +843,33 @@ func (m *Model) openSymbol(sym market.Symbol) tea.Cmd {
 }
 
 func (m *Model) closeTab() tea.Cmd {
-	if len(m.tabs) <= 1 {
-		return m.setFlash("tab terakhir tidak bisa ditutup", true)
+	t := m.activeTab()
+	if t == nil {
+		return nil
 	}
-	closed := m.tabs[m.active].sym
+	if m.profileTabCount() <= 1 {
+		return m.setFlash("tab terakhir di profil "+profileLabel(m.profile)+" tidak bisa ditutup", true)
+	}
+	closed := t.sym
 	name := closed.String()
-	if m.tabs[m.active].cancel != nil {
-		m.tabs[m.active].cancel()
+	// Posisi tab dalam profil menentukan pengganti aktif setelah ditutup.
+	pos := 0
+	for i, idx := range m.profileTabs() {
+		if idx == m.active {
+			pos = i
+			break
+		}
+	}
+	if t.cancel != nil {
+		t.cancel()
 	}
 	m.tabs = append(m.tabs[:m.active], m.tabs[m.active+1:]...)
-	if m.active >= len(m.tabs) {
-		m.active = len(m.tabs) - 1
+	idxs := m.profileTabs()
+	if len(idxs) > 0 {
+		if pos >= len(idxs) {
+			pos = len(idxs) - 1
+		}
+		m.active = idxs[pos]
 	}
 	m.addLog("tutup " + name)
 	if m.configPath != "" && !m.noPersist && closed.Market == m.market {
@@ -644,11 +880,47 @@ func (m *Model) closeTab() tea.Cmd {
 	return m.setFlash("tab "+name+" ditutup", false)
 }
 
+// moveActiveTabToOppositeProfile memindahkan tab aktif yang gagal dimuat
+// dari ticker polos ke profil lawannya: tab gagal di profil ini dibuang
+// (simbol keliru yang terlanjur tersimpan dibersihkan dari config), lalu
+// profil diganti dan simbol yang sama dibuka di jalur pasar lawan
+// (BBCA/IDR yang tidak ada di Indodax menjadi BBCA.JK di Yahoo).
+func (m *Model) moveActiveTabToOppositeProfile() tea.Cmd {
+	t := m.activeTab()
+	alt, ok := oppositeRetryCandidate(t)
+	if t == nil || !ok {
+		return nil
+	}
+	old := t.sym
+	if t.cancel != nil {
+		t.cancel()
+	}
+	m.tabs = append(m.tabs[:m.active], m.tabs[m.active+1:]...)
+	if m.configPath != "" && !m.noPersist && old.Market == m.market {
+		if err := config.RemoveSymbolFor(m.configPath, m.market, old.Canonical()); err != nil {
+			m.addLog("simbol lama tidak dihapus dari config: " + err.Error())
+		}
+	}
+	m.addLog("pindah ke profil " + profileLabel(alt.Market) + ": " + alt.Canonical())
+	cmdSwitch := m.switchProfile(alt.Market)
+	cmdOpen := m.openSymbol(alt)
+	return tea.Batch(cmdSwitch, cmdOpen)
+}
+
 func (m *Model) cycleTab(delta int) {
-	if len(m.tabs) == 0 {
+	idxs := m.profileTabs()
+	if len(idxs) == 0 {
 		return
 	}
-	m.active = (m.active + delta + len(m.tabs)) % len(m.tabs)
+	pos := 0
+	for i, idx := range idxs {
+		if idx == m.active {
+			pos = i
+			break
+		}
+	}
+	pos = (pos + delta + len(idxs)) % len(idxs)
+	m.active = idxs[pos]
 }
 
 func (m *Model) refresh() tea.Cmd {
@@ -723,10 +995,10 @@ func (m *Model) addLog(s string) {
 	}
 }
 
-// tabSymbols mengembalikan simbol tab sepasar sesi dalam bentuk kanonik
-// (BTC/IDR untuk kripto, BBCA.JK untuk saham), dipakai untuk menyimpan
-// daftar simbol. Tab lintas pasar bersifat sesi-saja dan tidak ikut ditulis,
-// supaya config tidak tercampur pasar.
+// tabSymbols mengembalikan simbol tab profil config (m.market) dalam bentuk
+// kanonik (BTC/IDR untuk kripto, BBCA.JK untuk saham), dipakai untuk
+// menyimpan daftar simbol. Tab profil lain hanya sesi dan tidak ikut
+// ditulis, supaya config tidak tercampur pasar.
 func (m *Model) tabSymbols() []string {
 	out := make([]string, 0, len(m.tabs))
 	for _, t := range m.tabs {
@@ -743,6 +1015,15 @@ func (m *Model) activeTab() *tab {
 	}
 	if m.active < 0 || m.active >= len(m.tabs) {
 		m.active = 0
+	}
+	// Jaga invarian profil: tab aktif selalu milik profil yang tampil.
+	if m.tabs[m.active].sym.Market != m.profile {
+		for i := range m.tabs {
+			if m.tabs[i].sym.Market == m.profile {
+				m.active = i
+				break
+			}
+		}
 	}
 	return &m.tabs[m.active]
 }
@@ -839,7 +1120,23 @@ func (m *Model) headerView(w int) string {
 		mark = "*"
 	}
 	line := m.theme.Accent.Bold(true).Render(mark+" NewChronos") + m.theme.Muted.Render(" v1")
-	for i, t := range m.tabs {
+	// Sakelar tab profil: Crypto (Indodax) dan Stock (IDX/Yahoo).
+	for _, pm := range []market.Market{market.Crypto, market.IDX, market.US} {
+		label := " " + profileLabel(pm) + " "
+		if pm == m.profile {
+			if m.theme.NoColor || m.theme.ASCII {
+				label = " [" + profileLabel(pm) + "] "
+			}
+			line += m.theme.TabActive.Render(label)
+		} else {
+			line += m.theme.TabIdle.Render(label)
+		}
+		line += " "
+	}
+	line += m.theme.Muted.Render("· ")
+	idxs := m.profileTabs()
+	for pos, i := range idxs {
+		t := m.tabs[i]
 		label := " " + t.sym.String() + " "
 		if i == m.active {
 			if m.theme.NoColor || m.theme.ASCII {
@@ -849,7 +1146,7 @@ func (m *Model) headerView(w int) string {
 		} else {
 			line += m.theme.TabIdle.Render(label)
 		}
-		if i < len(m.tabs)-1 {
+		if pos < len(idxs)-1 {
 			line += " "
 		}
 	}
@@ -906,8 +1203,8 @@ func (m *Model) statusView(w int) string {
 
 func (m *Model) mainView(w, bodyH int) string {
 	mainW, sideW := m.panes(w)
-	if len(m.tabs) == 0 {
-		return drawBox("laporan", []string{"", "  belum ada tab · ctrl+p → Buka simbol…"},
+	if m.profileTabCount() == 0 {
+		return drawBox("laporan", []string{"", "  belum ada tab di profil " + profileLabel(m.profile) + " · ctrl+p → Buka simbol…"},
 			mainW, bodyH, m.theme.Border, m.theme.Muted, m.theme.ASCII)
 	}
 
@@ -1125,8 +1422,9 @@ func (m *Model) tabSparkline(t *tab, width int) string {
 
 func (m *Model) sidebarContent(width int) []string {
 	var out []string
-	out = append(out, m.theme.Muted.Render("TAB"))
-	for i, t := range m.tabs {
+	out = append(out, m.theme.Muted.Render("TAB · "+strings.ToUpper(profileLabel(m.profile))))
+	for _, i := range m.profileTabs() {
+		t := &m.tabs[i]
 		mark := "  "
 		style := m.theme.Text
 		if i == m.active {
@@ -1138,7 +1436,7 @@ func (m *Model) sidebarContent(width int) []string {
 		}
 		line := mark + style.Render(t.sym.String())
 		used := ansi.StringWidth(line)
-		if spark := m.tabSparkline(&t, width-used-1); spark != "" {
+		if spark := m.tabSparkline(t, width-used-1); spark != "" {
 			line += " " + spark
 		}
 		out = append(out, truncate(line, width))
@@ -1196,7 +1494,8 @@ func (m *Model) helpView(areaW, areaH int) string {
 		{"Navigasi", [][2]string{
 			{m.keys.Primary("palette"), "command palette"},
 			{m.keys.Primary("help"), "tampilkan / tutup bantuan"},
-			{m.keys.Primary("next_tab") + " / " + m.keys.Primary("prev_tab"), "tab berikutnya / sebelumnya"},
+			{m.keys.Primary("next_tab") + " / " + m.keys.Primary("prev_tab"), "tab simbol berikutnya / sebelumnya (di profil aktif)"},
+			{m.keys.Primary("profile_crypto") + " / " + m.keys.Primary("profile_stock") + " / " + m.keys.Primary("profile_us"), "pindah profil Crypto / Stock / US"},
 			{"j / k", "scroll satu baris"},
 			{"pgup / pgdn", "scroll satu layar"},
 			{"g / G", "ke atas / ke bawah"},
@@ -1206,6 +1505,7 @@ func (m *Model) helpView(areaW, areaH int) string {
 		{"Leader (" + m.keys.Primary("leader") + ")", [][2]string{
 			{m.keys.Primary("open"), "buka simbol (tab baru)"},
 			{m.keys.Primary("close"), "tutup tab aktif"},
+			{m.keys.Primary("profile"), "pindah profil (toggle)"},
 			{m.keys.Primary("sidebar"), "toggle sidebar"},
 			{m.keys.Primary("refresh"), "refresh laporan"},
 			{m.keys.Primary("cache"), "lihat status cache"},
@@ -1247,7 +1547,7 @@ func (m *Model) helpView(areaW, areaH int) string {
 			lines = append(lines, "  "+key+strings.Repeat(" ", gap)+m.theme.Muted.Render(row[1]))
 		}
 	}
-	lines = append(lines, "", m.theme.Muted.Render("v1 · data Indodax · esc untuk menutup"))
+	lines = append(lines, "", m.theme.Muted.Render("v1 · data Indodax/Yahoo · esc untuk menutup"))
 
 	maxH := areaH - 4
 	if maxH < 6 {

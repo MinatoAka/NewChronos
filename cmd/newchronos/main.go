@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -55,7 +56,7 @@ func run(argv []string) int {
 		ascii      = fs.Bool("ascii", false, "border dan chart memakai karakter ASCII")
 		theme      = fs.String("theme", "dark", "nama tema TUI (lihat --list-themes)")
 		symbol     = fs.String("symbol", "", "simbol, mis. BTC, eth/idr, atau BBCA.JK")
-		marketFlag = fs.String("market", "", "pasar: crypto (default) atau idx untuk saham lokal")
+		marketFlag = fs.String("market", "", "pasar: crypto (default), idx untuk saham lokal, atau us untuk Yahoo universal")
 		cfgPath    = fs.String("config", "config.json", "file konfigurasi (opsional)")
 		cacheTo    = fs.String("cache", "", "timpa lokasi cache.json")
 		refresh    = fs.Bool("refresh", false, "abaikan cache segar, ambil ulang dari sumber")
@@ -132,10 +133,6 @@ func run(argv []string) int {
 			fmt.Fprintln(os.Stderr, "newchronos:", err)
 			return 2
 		}
-		if m == market.US {
-			fmt.Fprintln(os.Stderr, "newchronos: pasar us belum didukung; fokus saat ini saham IDX (market=idx)")
-			return 2
-		}
 		if m != cfg.Market {
 			cfg.UseMarket(m)
 			// Pasar dari flag hanya untuk sesi ini; jangan menulis daftar simbol
@@ -146,6 +143,11 @@ func run(argv []string) int {
 		// Sufiks .JK/:JKT tidak ambigu: langsung buka sesi saham untuk
 		// perintah ini tanpa mengubah config kripto di disk.
 		cfg.UseMarket(market.IDX)
+		persistSymbols = false
+	} else if cfg.Market != market.US && market.LooksUS(raw) {
+		// Bentuk US eksplisit (.US/$/NASDAQ) juga langsung membuka sesi
+		// Yahoo universal untuk perintah ini.
+		cfg.UseMarket(market.US)
 		persistSymbols = false
 	}
 	if *chartDays > 0 {
@@ -161,11 +163,13 @@ func run(argv []string) int {
 	for _, w := range store.Warnings() {
 		fmt.Fprintln(os.Stderr, "newchronos:", w)
 	}
-	// Loader memilih sumber per simbol: kripto selalu Indodax, saham IDX
-	// selalu Yahoo. Jadi TUI kripto tetap bisa membuka tab BBCA.JK.
+	// Loader memilih sumber per simbol: kripto selalu Indodax, saham IDX/US
+	// selalu Yahoo, dipakai oleh tab profil Crypto/Stock/US di TUI.
+	yahooSrc := source.NewYahoo(cfg.HTTPTimeout)
 	loader := job.NewMultiLoader(map[market.Market]source.Source{
 		market.Crypto: source.NewIndodax(cfg.HTTPTimeout),
-		market.IDX:    source.NewYahoo(cfg.HTTPTimeout),
+		market.IDX:    yahooSrc,
+		market.US:     yahooSrc,
 	}, store, cfg)
 
 	switch mode {
@@ -226,6 +230,7 @@ func run(argv []string) int {
 			CacheTTLs: map[market.Market]time.Duration{
 				market.Crypto: cfg.Profiles["crypto"].CacheTTL,
 				market.IDX:    cfg.Profiles["stock"].CacheTTL,
+				market.US:     cfg.Profiles["us"].CacheTTL,
 			},
 			NoPersist: !persistSymbols,
 		}
@@ -268,6 +273,18 @@ func build(loader *job.Loader, mkt market.Market, raw string, force bool) (repor
 	defer cancel()
 	rep, err := loader.Load(ctx, sym, force)
 	if err != nil {
+		// Ticker polos yang tidak ada di pasar sesi dicoba sekali sebagai
+		// pasar lawan (mis. BBCA di sesi kripto -> saham BBCA.JK), supaya
+		// perintah gratis seperti `newchronos bbca --plain` tetap berguna.
+		if errors.Is(err, source.ErrNoData) && market.LooksBare(raw) {
+			if alt, ok := market.Opposite(sym); ok {
+				if altRep, altErr := loader.Load(ctx, alt, force); altErr == nil {
+					altRep.Notes = append(altRep.Notes, fmt.Sprintf(
+						"ticker polos %q tidak ada di pasar %s — dicoba sebagai %s", raw, sym.Market, alt.Canonical()))
+					return altRep, 0
+				}
+			}
+		}
 		fmt.Fprintln(os.Stderr, "newchronos:", err)
 		return report.Report{}, 1
 	}
@@ -275,13 +292,14 @@ func build(loader *job.Loader, mkt market.Market, raw string, force bool) (repor
 }
 
 func usage(w *os.File) {
-	fmt.Fprintf(w, `newchronos %s — peta teknikal satu simbol (kripto Indodax + saham IDX)
+	fmt.Fprintf(w, `newchronos %s — peta teknikal satu simbol (kripto Indodax + saham IDX/US via Yahoo)
 
 Pemakaian:
   newchronos [simbol]              buka TUI (default di TTY)
   newchronos BTC --plain           laporan teks untuk pipe/scrollback
   newchronos BBCA.JK --plain       saham IDX (Yahoo Finance, adjusted)
   newchronos --market idx BBCA     TUI saham lokal dengan ticker polos
+  newchronos AAPL --market us      saham US/Yahoo universal dengan ticker polos
   newchronos BTC --json            laporan JSON
   newchronos BTC --csv             laporan CSV (siap dibuka di spreadsheet)
   newchronos mini BTC              alias --plain
@@ -290,7 +308,7 @@ Flag:
   --plain            cetak laporan polos
   --json             cetak laporan JSON
   --csv              cetak laporan CSV
-  --market NAMA      crypto (default) atau idx untuk saham lokal
+  --market NAMA      crypto (default), idx saham lokal, atau us Yahoo universal
   --no-color         monokrom (menghormati NO_COLOR)
   --ascii            border/chart ASCII
   --theme NAMA       tema TUI (lihat --list-themes)
@@ -306,9 +324,10 @@ Flag:
 
 Keybind TUI (default, bisa diganti lewat "keys" di config):
   ctrl+p             command palette / ganti tema
-  ctrl+x             leader (n w b r c e q, panah kiri/kanan)
+  ctrl+x             leader (n w b p r c e q, panah kiri/kanan)
+  1 / 2 / 3          profil Crypto / Stock / US (ctrl+x p profil berikutnya)
   ?                  bantuan
-  tab / shift+tab    tab berikutnya / sebelumnya
+  tab / shift+tab    tab simbol berikutnya / sebelumnya di profil aktif
   j k g G            scroll
 `, version.Version)
 }

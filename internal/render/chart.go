@@ -411,6 +411,9 @@ func compactMoney(v float64) string { return compactMoneyQuote(v, market.QuoteID
 // ribuan biasa ("5.900") karena "rb" terasa aneh untuk harga saham; kripto
 // tetap rb/jt/M dan USDT memakai K/M.
 func compactLabel(v float64, sym market.Symbol) string {
+	if sym.Market == market.US {
+		return MoneyQuote(v, sym.Quote)
+	}
 	if sym.Market == market.IDX {
 		abs := math.Abs(v)
 		if abs >= 1e6 {

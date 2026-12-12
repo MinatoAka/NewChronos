@@ -16,6 +16,7 @@ import (
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
 
 	"github.com/MinatoAka/NewChronos/internal/market"
+	"github.com/MinatoAka/NewChronos/internal/version"
 )
 
 // DefaultIndodaxURL adalah endpoint chart publik Indodax. Sejak Desember 2026
@@ -80,7 +81,7 @@ func (s *Indodax) Candles(ctx context.Context, req Request) ([]chronoscalc.Candl
 	if err != nil {
 		return nil, err
 	}
-	hreq.Header.Set("User-Agent", "NewChronos/0.1 (terminal; +https://github.com/MinatoAka/NewChronos)")
+	hreq.Header.Set("User-Agent", "NewChronos/"+version.Version+" (terminal; +https://github.com/MinatoAka/NewChronos)")
 	hreq.Header.Set("Accept", "application/json")
 
 	client := s.Client

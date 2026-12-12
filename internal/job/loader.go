@@ -79,17 +79,22 @@ func (l *Loader) sourceFor(m market.Market) source.Source {
 	return l.src
 }
 
-// profileFor memilih profil hitungan untuk satu simbol. Tab lintas pasar
-// memakai profil bawaan pasarnya (stock untuk IDX, crypto untuk kripto)
-// kalau profil primer adalah bawaan pasar lawan; profil kustom dipertahankan.
+// profileFor memilih profil hitungan untuk satu simbol. Tab profil lawan
+// memakai profil bawaan pasarnya (crypto/stock/us) kalau profil primer
+// adalah salah satu profil bawaan; profil kustom dipertahankan.
 func (l *Loader) profileFor(sym market.Symbol) config.Profile {
-	switch {
-	case l.profile.Name == "crypto" && sym.Market == market.IDX:
-		if p, ok := l.profiles["stock"]; ok {
-			return p
-		}
-	case l.profile.Name == "stock" && sym.Market == market.Crypto:
-		if p, ok := l.profiles["crypto"]; ok {
+	want := ""
+	switch sym.Market {
+	case market.IDX:
+		want = "stock"
+	case market.US:
+		want = "us"
+	case market.Crypto:
+		want = "crypto"
+	}
+	switch l.profile.Name {
+	case "crypto", "stock", "us":
+		if p, ok := l.profiles[want]; ok {
 			return p
 		}
 	}

@@ -31,7 +31,7 @@ const (
 type Symbol struct {
 	Market Market `json:"market"`
 	Code   string `json:"code"`   // "BTC", "BBCA", "AAPL"
-	Quote  string `json:"quote"`  // mata uang harga: "IDR"/"USDT" kripto, "IDR" saham IDX
+	Quote  string `json:"quote"`  // mata uang harga: "IDR"/"USDT" kripto, "IDR" saham IDX, "USD" saham US
 	Native string `json:"native"` // "BTCIDR", "BBCA:JKT", "AAPL"
 }
 
@@ -87,6 +87,8 @@ func DefaultSymbols(m Market) []string {
 	case IDX:
 		// Blue chip paling likuid; pengguna bebas mengganti di config/TUI.
 		return []string{"BBCA.JK", "BBRI.JK", "TLKM.JK"}
+	case US:
+		return []string{"AAPL", "MSFT", "NVDA"}
 	default:
 		return nil
 	}
@@ -138,8 +140,9 @@ func validQuote(s string) bool {
 }
 
 // ParseFor memilih parser sesuai pasar aktif. Simbol bersufiks bursa
-// (BBCA.JK, BBCA:JKT) selalu dianggap saham IDX, jadi bisa dipakai tanpa
-// mengubah config. Pasar US belum didukung.
+// (BBCA.JK, BBCA:JKT) selalu dianggap saham IDX dan bentuk Yahoo universal
+// (AAPL.US, $AAPL, AAPL:NASDAQ, ^GSPC, 0700.HK, EURUSD=X) selalu dianggap
+// pasar US, jadi bisa dipakai tanpa mengubah config.
 func ParseFor(m Market, raw string) (Symbol, error) {
 	v := strings.ToUpper(strings.TrimSpace(raw))
 	v = strings.ReplaceAll(v, " ", "")
@@ -150,8 +153,17 @@ func ParseFor(m Market, raw string) (Symbol, error) {
 	if code, ok := trimSuffix(v, ".JK", ":JKT", ":IDX"); ok {
 		return idxSymbol(code)
 	}
-	if _, ok := trimSuffix(v, ".US", ":NSQ", ":NASDAQ", ":NYSE"); ok {
-		return Symbol{}, fmt.Errorf("%w: pasar US belum didukung", ErrUnsupported)
+	if code, ok := trimSuffix(v, ".US", ":NSQ", ":NASDAQ", ":NYSE"); ok {
+		return usSymbol(code)
+	}
+	if strings.HasPrefix(v, "$") {
+		return usSymbol(strings.TrimPrefix(v, "$"))
+	}
+	// Bentuk Yahoo universal yang tidak mungkin berarti kripto/IDX:
+	// indeks (^GSPC), forex (=X), dan sufiks bursa asing/kelas saham
+	// (0700.HK, BRK.B). Sufiks .JK sudah ditangani di atas.
+	if strings.HasPrefix(v, "^") || strings.HasSuffix(v, "=X") || strings.Contains(v, ".") {
+		return usSymbol(v)
 	}
 
 	switch m {
@@ -159,6 +171,8 @@ func ParseFor(m Market, raw string) (Symbol, error) {
 		return Parse(raw)
 	case IDX:
 		return idxSymbol(v)
+	case US:
+		return usSymbol(v)
 	default:
 		return Symbol{}, fmt.Errorf("%w: pasar %s", ErrUnsupported, m)
 	}
@@ -172,6 +186,92 @@ func LooksIDX(raw string) bool {
 	v = strings.ReplaceAll(v, " ", "")
 	_, ok := trimSuffix(v, ".JK", ":JKT", ":IDX")
 	return ok
+}
+
+// LooksUS melaporkan apakah input memakai penanda Yahoo yang eksplisit
+// (AAPL.US, AAPL:NASDAQ, $AAPL, ^GSPC, 0700.HK, EURUSD=X). Ticker polos
+// seperti AAPL hanya US bila pasar aktifnya US, karena bentuk itu juga bisa
+// berarti kode IDX/kripto.
+func LooksUS(raw string) bool {
+	v := strings.ToUpper(strings.TrimSpace(raw))
+	v = strings.ReplaceAll(v, " ", "")
+	if strings.HasPrefix(v, "$") || strings.HasPrefix(v, "^") || strings.HasSuffix(v, "=X") {
+		return true
+	}
+	if _, ok := trimSuffix(v, ".US", ":NSQ", ":NASDAQ", ":NYSE"); ok {
+		return true
+	}
+	// Sufiks titik selain .JK (0700.HK, BRK.B) hanya masuk akal di Yahoo.
+	return strings.Contains(v, ".") && !LooksIDX(v)
+}
+
+// LooksBare melaporkan apakah input hanya kode polos tanpa penanda pasar
+// (tanpa sufiks bursa, tanpa "/" dan tanpa sufiks quote kripto). Ticker polos
+// itulah yang maknanya mengikuti pasar sesi — dan yang bisa dicoba sebagai
+// pasar lawan saat sumber sesi tidak punya data.
+func LooksBare(raw string) bool {
+	v := strings.ToUpper(strings.TrimSpace(raw))
+	v = strings.ReplaceAll(v, " ", "")
+	if v == "" || LooksIDX(v) || LooksUS(v) || strings.Contains(v, "/") {
+		return false
+	}
+	return !strings.HasSuffix(v, QuoteUSDT) && !strings.HasSuffix(v, QuoteIDR)
+}
+
+// Opposite mengembalikan simbol yang sama di pasar lawan: kripto menjadi
+// saham IDX berkode sama, saham IDX menjadi kripto quote IDR berkode sama.
+func Opposite(s Symbol) (Symbol, bool) {
+	switch s.Market {
+	case Crypto:
+		alt, err := idxSymbol(s.Code)
+		return alt, err == nil
+	case IDX:
+		alt, err := Parse(s.Code)
+		return alt, err == nil
+	case US:
+		alt, err := idxSymbol(s.Code)
+		return alt, err == nil
+	}
+	return Symbol{}, false
+}
+
+// usSymbol membuat simbol untuk profil Yahoo universal (saham US dan
+// ticker Yahoo lain): Native dikirim apa adanya ke Yahoo, misalnya AAPL,
+// ^GSPC, 0700.HK, atau EURUSD=X. Kelas saham BRK.B dinormalkan ke BRK-B.
+func usSymbol(code string) (Symbol, error) {
+	code = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(code)), "$")
+	if idx := strings.LastIndex(code, "."); idx > 0 && len(code)-idx-1 == 1 {
+		code = code[:idx] + "-" + code[idx+1:]
+	}
+	if !validYahooCode(code) {
+		return Symbol{}, errors.New("simbol Yahoo tidak valid")
+	}
+	return Symbol{Market: US, Code: code, Quote: "USD", Native: code}, nil
+}
+
+func validYahooCode(s string) bool {
+	if len(s) < 1 || len(s) > 20 {
+		return false
+	}
+	body := s
+	if strings.HasSuffix(body, "=X") {
+		body = strings.TrimSuffix(body, "=X")
+	} else if strings.Contains(body, "=") {
+		return false
+	}
+	if body == "" {
+		return false
+	}
+	for i, r := range body {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '^' && i == 0:
+		case (r == '-' || r == '.') && i > 0 && i < len(body)-1:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func idxSymbol(code string) (Symbol, error) {

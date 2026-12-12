@@ -93,11 +93,26 @@ func TestLoadRejectsIdxSymbolInCryptoConfig(t *testing.T) {
 	}
 }
 
-func TestLoadRejectsUS(t *testing.T) {
+func TestLoadUSDefaults(t *testing.T) {
 	path := writeMarketConfig(t, `{"market": "us"}`)
-	_, err := Load(path)
-	if err == nil || !strings.Contains(err.Error(), "us belum didukung") {
-		t.Errorf("err = %v", err)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Profile != "us" {
+		t.Errorf("profil = %q, mau us", cfg.Profile)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "AAPL,MSFT,NVDA" {
+		t.Errorf("symbols = %q", got)
+	}
+
+	path = writeMarketConfig(t, `{"market": "us", "symbols": ["AAPL", "^GSPC", "0700.HK"]}`)
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatalf("simbol Yahoo universal harus valid: %v", err)
+	}
+	if cfg.Profile != "us" {
+		t.Errorf("profil eksplisit = %q, mau us", cfg.Profile)
 	}
 }
 
@@ -113,6 +128,13 @@ func TestUseMarket(t *testing.T) {
 	cfg.UseMarket(market.Crypto)
 	if cfg.Market != market.Crypto || cfg.Profile != "crypto" {
 		t.Errorf("kembali ke crypto = %q/%q", cfg.Market, cfg.Profile)
+	}
+	cfg.UseMarket(market.US)
+	if cfg.Market != market.US || cfg.Profile != "us" {
+		t.Errorf("ke us = %q/%q", cfg.Market, cfg.Profile)
+	}
+	if len(cfg.Symbols) == 0 || cfg.Symbols[0] != "AAPL" {
+		t.Errorf("symbols us = %v", cfg.Symbols)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 var actionOrder = []string{
 	"leader", "palette", "help", "quit",
 	"next_tab", "prev_tab",
+	"profile_crypto", "profile_stock", "profile_us", "profile",
 	"open", "close", "sidebar", "refresh", "cache", "export",
 	"focus_left", "focus_right",
 }
@@ -30,20 +31,24 @@ func Actions() []string {
 // tetap nyaman di keyboard HP.
 func Default() Map {
 	return Map{
-		"leader":      {"ctrl+x"},
-		"palette":     {"ctrl+p"},
-		"help":        {"?"},
-		"quit":        {"ctrl+c"},
-		"next_tab":    {"tab", "ctrl+tab", "]"},
-		"prev_tab":    {"shift+tab", "ctrl+shift+tab", "["},
-		"open":        {"n"},
-		"close":       {"w"},
-		"sidebar":     {"b"},
-		"refresh":     {"r"},
-		"cache":       {"c"},
-		"export":      {"e"},
-		"focus_left":  {"left"},
-		"focus_right": {"right"},
+		"leader":         {"ctrl+x"},
+		"palette":        {"ctrl+p"},
+		"help":           {"?"},
+		"quit":           {"ctrl+c"},
+		"next_tab":       {"tab", "ctrl+tab", "]"},
+		"prev_tab":       {"shift+tab", "ctrl+shift+tab", "["},
+		"profile_crypto": {"1"},
+		"profile_stock":  {"2"},
+		"profile_us":     {"3"},
+		"profile":        {"p"},
+		"open":           {"n"},
+		"close":          {"w"},
+		"sidebar":        {"b"},
+		"refresh":        {"r"},
+		"cache":          {"c"},
+		"export":         {"e"},
+		"focus_left":     {"left"},
+		"focus_right":    {"right"},
 	}
 }
 

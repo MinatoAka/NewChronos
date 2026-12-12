@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -9,7 +10,9 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/MinatoAka/NewChronos/internal/market"
 	"github.com/MinatoAka/NewChronos/internal/report"
+	"github.com/MinatoAka/NewChronos/internal/source"
 )
 
 // loadTimeout membatasi satu fetch supaya UI tidak menggantung selamanya.
@@ -90,6 +93,17 @@ func (m *Model) applyLoaded(msg loadedMsg) {
 	}
 }
 
+// oppositeRetryCandidate adalah simbol profil lawan untuk tab ticker polos
+// yang jalurnya tidak punya data (ErrNoData). Hanya tab bare yang boleh:
+// simbol eksplisit (BBCA/IDR, BTC/USDT) maksudnya memang begitu.
+func oppositeRetryCandidate(t *tab) (market.Symbol, bool) {
+	if t == nil || !t.bare || t.err == nil || t.loading ||
+		!errors.Is(t.err, source.ErrNoData) {
+		return market.Symbol{}, false
+	}
+	return market.Opposite(t.sym)
+}
+
 // loadingLines menggambar keadaan memuat/gagal di dalam pane laporan.
 func (m *Model) loadingLines(width int) []string {
 	t := m.activeTab()
@@ -97,13 +111,18 @@ func (m *Model) loadingLines(width int) []string {
 		return nil
 	}
 	if t.err != nil && !t.ready {
+		hint := "r coba lagi · n simbol lain"
+		if alt, ok := oppositeRetryCandidate(t); ok {
+			hint = "enter pindah ke profil " + profileLabel(alt.Market) +
+				" (" + alt.Canonical() + ") · " + hint
+		}
 		return []string{
 			"",
 			" " + m.theme.Down.Render("gagal memuat "+t.sym.String()),
 			"",
 			" " + m.theme.Muted.Render(truncate(t.err.Error(), width-2)),
 			"",
-			" " + m.theme.Muted.Render("r untuk coba lagi · n untuk simbol lain"),
+			" " + m.theme.Muted.Render(hint),
 		}
 	}
 	label := "memuat " + t.sym.String() + "…"

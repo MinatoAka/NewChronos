@@ -11,21 +11,23 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
 
-	"github.com/MinatoAka/NewChronos/internal/market"
+	"github.com/MinatoAka/NewChronos/internal/version"
 )
 
 // DefaultYahooURL adalah endpoint chart publik Yahoo Finance. Dipakai untuk
-// saham IDX (ticker berakhiran .JK): tanpa API key dan menyediakan adjclose.
+// saham IDX (.JK), saham US, dan ticker Yahoo universal lain: tanpa API key
+// dan menyediakan adjclose.
 const DefaultYahooURL = "https://query1.finance.yahoo.com/v8/finance/chart"
 
 // alternateYahooURL dicoba kalau host pertama menolak (429/5xx).
 const alternateYahooURL = "https://query2.finance.yahoo.com/v8/finance/chart"
 
-// Yahoo mengambil candle harian saham IDX dari Yahoo Finance.
+// Yahoo mengambil candle harian saham IDX/US dari Yahoo Finance.
 type Yahoo struct {
 	Client  *http.Client
 	BaseURL string
@@ -79,12 +81,12 @@ type yahooResponse struct {
 	} `json:"chart"`
 }
 
-// Candles mengambil candle harian saham IDX. OHLC diskalakan dengan rasio
-// adjclose/close supaya split tidak memutus grafik dan S&R.
+// Candles mengambil candle harian dari Yahoo secara universal: Native
+// dikirim apa adanya (BBCA.JK, AAPL, ^GSPC, 0700.HK, EURUSD=X), tanpa
+// membatasi pasar. Routing sumber diatur loader; adapter ini tidak
+// menyaring market. OHLC diskalakan dengan rasio adjclose/close supaya
+// split tidak memutus grafik dan S&R.
 func (s *Yahoo) Candles(ctx context.Context, req Request) ([]chronoscalc.Candle, error) {
-	if req.Symbol.Market != market.IDX {
-		return nil, fmt.Errorf("yahoo: hanya mendukung saham IDX, bukan %s", req.Symbol.Market)
-	}
 	if !req.To.After(req.From) {
 		return nil, errors.New("yahoo: rentang tanggal tidak valid")
 	}
@@ -111,19 +113,17 @@ func (s *Yahoo) endpoints() []string {
 }
 
 func (s *Yahoo) fetch(ctx context.Context, base string, req Request) ([]chronoscalc.Candle, error) {
-	u, err := url.Parse(base)
-	if err != nil {
-		return nil, fmt.Errorf("yahoo: url tidak valid: %w", err)
-	}
-	u.Path = u.Path + "/" + url.PathEscape(req.Symbol.Native)
-	q := u.Query()
+	// PathEscape diterapkan pada string URL final, bukan u.Path: menulis
+	// hasil escape ke u.Path membuat u.String() meng-escape "%" lagi
+	// (%5E -> %255E) sehingga simbol seperti ^GSPC tidak ditemukan Yahoo.
+	q := url.Values{}
 	q.Set("interval", "1d")
 	q.Set("period1", strconv.FormatInt(req.From.Unix(), 10))
 	q.Set("period2", strconv.FormatInt(req.To.Unix(), 10))
 	q.Set("includeAdjustedClose", "true")
-	u.RawQuery = q.Encode()
+	target := strings.TrimSuffix(base, "/") + "/" + url.PathEscape(req.Symbol.Native) + "?" + q.Encode()
 
-	body, err := s.get(ctx, u.String())
+	body, err := s.get(ctx, target)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +225,7 @@ func (s *Yahoo) get(ctx context.Context, target string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("User-Agent", "NewChronos/0.2 (terminal; +https://github.com/MinatoAka/NewChronos)")
+		req.Header.Set("User-Agent", "NewChronos/"+version.Version+" (terminal; +https://github.com/MinatoAka/NewChronos)")
 		req.Header.Set("Accept", "application/json")
 
 		resp, err := client.Do(req)

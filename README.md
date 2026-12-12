@@ -11,19 +11,20 @@
 # NewChronos
 
 NewChronos adalah aplikasi terminal berbasis Go untuk memetakan satu simbol
-kripto (Indodax) atau satu saham IDX (Yahoo Finance) dalam satu tampilan:
-grafik harga, SMA, EMA dan cross, support/resistance mingguan, serta
-seasonality bulanan.
+kripto (Indodax) atau satu saham lewat Yahoo Finance (IDX, US, dan ticker
+Yahoo universal lain) dalam satu tampilan: grafik harga, SMA, EMA dan cross,
+support/resistance mingguan, serta seasonality bulanan.
 
 > [!NOTE]
-> Versi 0.2.0 mendukung kripto dengan quote **IDR** dan **USDT** melalui
-> Indodax, plus saham lokal **IDX** melalui Yahoo Finance dengan adjusted
-> close. Saham US belum didukung.
+> Versi 0.2.1 mendukung kripto dengan quote **IDR** dan **USDT** melalui
+> Indodax, plus saham lokal **IDX** dan saham **US**/ticker Yahoo universal
+> melalui Yahoo Finance dengan adjusted close.
 
 ## Fitur
 
-- **TUI interaktif** ala OpenCode dengan tab simbol, sidebar, command palette,
-  bantuan, toast, dan scroll roda mouse opsional.
+- **TUI interaktif** ala OpenCode dengan tab profil Crypto/Stock/US, tab simbol
+  di dalamnya, sidebar, command palette, bantuan, toast, dan scroll roda mouse
+  opsional.
 - **Grafik harga braille** untuk close `chart_days` candle terakhir, dilengkapi
   overlay EMA cepat/lambat dan sumbu harga ringkas.
 - **Indikator teknikal** SMA per profil, EMA cepat/lambat beserta tren, dan
@@ -43,6 +44,10 @@ seasonality bulanan.
   biasa agar dekat dengan cara broker menampilkan harga.
 - **Saham IDX**: ticker polos (`BBCA`), sufiks Yahoo (`BBCA.JK`), atau
   `TLKM:JKT` diterima; profil `stock` dan data adjusted close dipakai.
+- **Yahoo universal**: batasan pasar adapter Yahoo dilepas — saham US
+  (`AAPL`, `$MSFT`, `BRK-B`, `NVDA:NASDAQ`) dan ticker Yahoo lain (`^GSPC`,
+  `0700.HK`, `EURUSD=X`) di profil `us` dikirim apa adanya ke endpoint chart
+  yang sama.
 - **Output fleksibel**, yaitu TUI, plain text, JSON, CSV, dan mode ASCII.
 - **Cache lokal tanpa database**, lengkap dengan mode stale apabila sumber
   data gagal diakses.
@@ -158,6 +163,8 @@ go run ./cmd/newchronos btc --plain
 | Mode ASCII | `./chronos btc --plain --ascii` |
 | Saham IDX dari ticker | `./chronos --market idx bbca` |
 | Saham IDX dari sufiks | `./chronos BBCA.JK --plain` |
+| Saham US dari ticker | `./chronos --market us aapl` |
+| Ticker Yahoo universal | `./chronos '^GSPC' --market us --plain` |
 | Paksa ambil data baru | `./chronos btc --refresh` |
 | Atur jumlah candle grafik | `./chronos btc --chart-days 180` |
 | Daftar tema | `./chronos --list-themes` |
@@ -199,18 +206,28 @@ Dua pengaturan juga dapat diubah langsung dari TUI lewat `ctrl+p`:
   semua tab yang terbuka dan disimpan ke profil aktif di `config.json`.
 - **Ganti tema** — lihat bagian [Tema dan Keybind](#tema-dan-keybind).
 
-Simbol yang dibuka lewat `ctrl+x` lalu `n` juga otomatis ditambahkan ke daftar
-`symbols` di `config.json` (tanpa duplikat). Menutup tab lewat `ctrl+x` lalu
-`w` menghapus simbol tersebut dari daftar, sehingga isi `symbols` selalu sama
-dengan tab yang terbuka. Tab terakhir tidak bisa ditutup. Simbol lintas pasar
-yang ditulis eksplisit (`BBCA.JK` di sesi kripto, `BTC/USDT` di sesi saham)
-tetap dibuka dengan sumber dan profil pasarnya, tetapi hanya untuk sesi itu
-saja — tidak ikut ditulis ke `symbols`.
+TUI mempunyai tiga tab profil: **Crypto** hanya berisi kripto lewat Indodax,
+**Stock** hanya saham IDX lewat Yahoo, dan **US** berisi saham US serta ticker
+Yahoo universal. Pindah profil dengan `1`/`2`/`3`, `ctrl+x` lalu `p`
+(berputar ke profil berikutnya), atau command palette. `tab`/`shift+tab` hanya
+berpindah di dalam profil aktif, dan form buka simbol selalu mengikuti jalur
+profilnya — ticker polos di Stock/US menjadi saham, di Crypto menjadi
+pasangan Indodax. Simbol eksplisit dari profil lawan ditolak dengan arahan
+pindah profil.
+
+Simbol yang dibuka lewat `ctrl+x` lalu `n` di profil yang sama dengan
+`market` config juga otomatis ditambahkan ke daftar `symbols` di
+`config.json` (tanpa duplikat). Menutup tab lewat `ctrl+x` lalu `w` menghapus
+simbol tersebut dari daftar, sehingga isi `symbols` selalu sama dengan tab
+terbuka di profil itu. Tab terakhir di tiap profil tidak bisa ditutup. Simbol
+di profil lawan hanya berlaku untuk sesi itu saja — membuka tab Stock dari
+config kripto tidak ikut menulis `symbols`.
 
 ## Konfigurasi
 
-Konfigurasi bersifat opsional. Tanpa `config.json`, NewChronos menggunakan
-default berikut:
+Konfigurasi bersifat opsional. Repo menyertakan `config.json` siap pakai
+(tanpa kredensial apa pun) yang bisa langsung diubah. Tanpa file tersebut,
+NewChronos menggunakan default berikut:
 
 - Simbol: `BTC/IDR`, `ETH/IDR`, dan `SOL/IDR`
 - Profil: `crypto`
@@ -222,13 +239,15 @@ default berikut:
 
 Untuk sesi saham lokal, tambahkan `"market": "idx"` atau jalankan dengan
 `--market idx`. Tanpa `profile` dan `symbols` eksplisit, profil `stock` dan
-saham bawaan `BBCA.JK`, `BBRI.JK`, `TLKM.JK` dipakai.
+saham bawaan `BBCA.JK`, `BBRI.JK`, `TLKM.JK` dipakai. Untuk saham US/Yahoo
+universal gunakan `"market": "us"` atau `--market us`; profil `us` dan saham
+bawaan `AAPL`, `MSFT`, `NVDA` dipakai.
 
-Untuk menggunakan file kustom:
+Untuk menggunakan file kustom, salin `config.json` lalu arahkan aplikasinya:
 
 ```bash
-cp config.example.json config.json
-./chronos --config config.json
+cp config.json configku.json
+./chronos --config configku.json
 ```
 
 Contoh konfigurasi singkat:
@@ -260,7 +279,7 @@ Contoh konfigurasi singkat:
 | Field | Keterangan |
 |---|---|
 | `cache` | Lokasi file cache, default `cache.json` |
-| `market` | `crypto` (default) atau `idx` untuk saham lokal |
+| `market` | `crypto` (default), `idx` untuk saham lokal, atau `us` untuk Yahoo universal |
 | `symbols` | Daftar simbol tab; dibuka/ditutup dari TUI ikut diperbarui |
 | `profile` | Profil aktif yang digunakan |
 | `theme` | Tema awal; diperbarui otomatis saat tema dipilih dari TUI |
@@ -289,7 +308,10 @@ harus berupa pasangan **IDR atau USDT** yang valid — format `BTC`, `BTCIDR`,
 `BTC/IDR`, `BTCUSDT`, maupun `BTC/USDT` diterima. Quote `USDC`/`USD` ditolak
 karena Indodax tidak menyediakan candle-nya (pair IDR seperti `USDC/IDR`
 tetap bisa). Pada pasar `idx`, format `BBCA`, `BBCA.JK`, dan `TLKM:JKT`
-diterima. Simbol dari pasar lain harus sesuai dengan field `market`.
+diterima. Pada pasar `us`, ticker Yahoo apa adanya diterima — saham US
+(`AAPL`, `BRK-B`), indeks (`^GSPC`), bursa lain (`0700.HK`), sampai forex
+(`EURUSD=X`) — karena adapter Yahoo tidak lagi membatasi pasar. Simbol dari
+pasar lain harus sesuai dengan field `market`.
 Periode EMA harus masuk akal, toleransi berada pada rentang yang valid, dan
 `history_days` harus cukup untuk perhitungan seasonality.
 
@@ -299,9 +321,11 @@ NewChronos mengambil candle harian dari sumber sesuai pasar, kemudian
 menyimpannya di `cache.json`:
 
 - Kripto: Indodax melalui endpoint chart `tradingview/history_v2?tf=1D`.
-- Saham IDX: Yahoo Finance tanpa API key (`v8/finance/chart`), dengan
-  adjusted close supaya split dan dividen tidak memutus grafik. Host
-  `query2` dicoba otomatis bila `query1` menolak request.
+- Saham IDX/US dan ticker Yahoo lain: Yahoo Finance tanpa API key
+  (`v8/finance/chart`), dengan adjusted close supaya split dan dividen tidak
+  memutus grafik. Host `query2` dicoba otomatis bila `query1` menolak
+  request. Adapter Yahoo bersifat universal: `Native` dikirim apa adanya
+  tanpa menyaring pasar.
 
 Perilaku cache:
 
@@ -348,14 +372,16 @@ Keybind utama:
 | `ctrl+x` lalu `r` | Refresh laporan |
 | `ctrl+x` lalu `c` | Informasi cache |
 | `ctrl+x` lalu `e` | Ekspor JSON |
+| `1` / `2` / `3` | Pindah profil Crypto / Stock / US |
+| `ctrl+x` lalu `p` | Profil berikutnya (Crypto → Stock → US) |
 | `ctrl+c` | Keluar |
 | `?` | Bantuan |
-| `tab` / `shift+tab` | Pindah tab |
+| `tab` / `shift+tab` | Pindah tab simbol di profil aktif |
 | `j` / `k` / `g` / `G` | Scroll laporan |
 
 Keybind dapat di-override melalui objek `keys` di `config.json`. Nama aksi
 yang valid beserta contoh lengkapnya tersedia di
-[`config.example.json`](config.example.json). Bantuan di dalam TUI selalu
+[`config.json`](config.json). Bantuan di dalam TUI selalu
 menampilkan binding yang sedang aktif.
 
 ## Struktur Proyek
@@ -371,11 +397,11 @@ NewChronos/
 │   ├── market/           # Parsing simbol dan profil pasar
 │   ├── render/           # Renderer plain, CSV, grafik, dan sparkline
 │   ├── report/           # Model laporan dan formatting
-│   ├── source/           # Adapter data Indodax
+│   ├── source/           # Adapter data Indodax dan Yahoo universal
 │   ├── technical/        # SMA, EMA, cross, S&R, dan seasonality
 │   ├── tui/              # Antarmuka Bubble Tea
 │   └── version/          # Versi rilis aplikasi
-├── config.example.json   # Contoh konfigurasi lengkap
+├── config.json           # Konfigurasi siap pakai (tanpa kredensial)
 └── README.md
 ```
 
@@ -400,7 +426,8 @@ sementara. Test tidak membutuhkan API key dan tidak memanggil jaringan nyata.
 - [x] SMA, EMA, cross, S&R mingguan, dan seasonality
 - [x] Tema, keybind kustom, ekspor, dan grafik braille
 - [x] Dukungan saham lokal IDX melalui Yahoo Finance (adjusted close)
-- [ ] Saham US sebagai fase berikutnya
+- [x] Yahoo universal: saham US dan ticker Yahoo lain (indeks, bursa asing, forex)
+- [x] Tab profil Crypto/Stock/US terpisah di TUI
 
 ## Dukungan
 

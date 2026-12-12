@@ -78,6 +78,53 @@ func TestParseForIdx(t *testing.T) {
 	}
 }
 
+func TestParseForUSYahooUniversal(t *testing.T) {
+	cases := []struct{ in, native string }{
+		{"AAPL", "AAPL"},
+		{"aapl.us", "AAPL"},
+		{"$MSFT", "MSFT"},
+		{"NVDA:NASDAQ", "NVDA"},
+		{"BRK.B", "BRK-B"},
+		{"BRK-B", "BRK-B"},
+		{"^GSPC", "^GSPC"},
+		{"0700.HK", "0700.HK"},
+		{"EURUSD=X", "EURUSD=X"},
+	}
+	for _, c := range cases {
+		sym, err := ParseFor(US, c.in)
+		if err != nil {
+			t.Fatalf("ParseFor(US, %q): %v", c.in, err)
+		}
+		if sym.Market != US || sym.Native != c.native || sym.Quote != "USD" {
+			t.Errorf("ParseFor(US, %q) = %+v, mau native %q", c.in, sym, c.native)
+		}
+		if got := sym.Canonical(); got != c.native {
+			t.Errorf("Canonical(%q) = %q, mau %q", c.in, got, c.native)
+		}
+	}
+	// Bentuk US eksplisit dikenali dari pasar mana pun.
+	for _, in := range []string{"AAPL.US", "$AAPL", "MSFT:NASDAQ", "^GSPC", "0700.HK", "EURUSD=X", "BRK.B"} {
+		sym, err := ParseFor(Crypto, in)
+		if err != nil || sym.Market != US {
+			t.Errorf("ParseFor(Crypto, %q) = %+v err=%v, mau US", in, sym, err)
+		}
+		if !LooksUS(in) {
+			t.Errorf("LooksUS(%q) = false", in)
+		}
+	}
+	if LooksUS("AAPL") || LooksBare("$AAPL") || LooksBare("AAPL.US") {
+		t.Error("ticker polos tidak boleh terdeteksi US eksplisit")
+	}
+	if got := DefaultSymbols(US); len(got) != 3 || got[0] != "AAPL" {
+		t.Errorf("DefaultSymbols(US) = %v", got)
+	}
+	// Lawan dari US untuk ticker polos yang gagal adalah saham IDX se kode.
+	usSym, _ := ParseFor(US, "BBCA")
+	if alt, ok := Opposite(usSym); !ok || alt.Market != IDX || alt.Native != "BBCA.JK" {
+		t.Errorf("Opposite(BBCA US) = %+v ok=%v", alt, ok)
+	}
+}
+
 func TestParseMarketAndDefaults(t *testing.T) {
 	for in, want := range map[string]Market{
 		"":       Crypto,
@@ -110,6 +157,32 @@ func TestParseMarketAndDefaults(t *testing.T) {
 		if LooksIDX(in) {
 			t.Errorf("LooksIDX(%q) = true, mau false", in)
 		}
+	}
+}
+
+func TestLooksBareAndOpposite(t *testing.T) {
+	for _, in := range []string{"BBCA", "bbca", "BTC", "TLKM"} {
+		if !LooksBare(in) {
+			t.Errorf("LooksBare(%q) = false, mau true", in)
+		}
+	}
+	for _, in := range []string{"", "BBCA.JK", "TLKM:JKT", "BTC/IDR", "eth/usdt", "BTCUSDT", "SOLIDR"} {
+		if LooksBare(in) {
+			t.Errorf("LooksBare(%q) = true, mau false", in)
+		}
+	}
+
+	cryptoSym, err := Parse("BBCA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alt, ok := Opposite(cryptoSym)
+	if !ok || alt.Market != IDX || alt.Native != "BBCA.JK" {
+		t.Errorf("Opposite(BBCA/IDR) = %+v ok=%v", alt, ok)
+	}
+	back, ok := Opposite(alt)
+	if !ok || back.Market != Crypto || back.Native != "BBCAIDR" {
+		t.Errorf("Opposite(BBCA.JK) = %+v ok=%v", back, ok)
 	}
 }
 

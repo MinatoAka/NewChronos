@@ -165,15 +165,35 @@ func TestYahooErrors(t *testing.T) {
 	}
 }
 
-func TestYahooRejectsNonIDX(t *testing.T) {
-	s := &Yahoo{}
-	btc, _ := market.Parse("BTC")
-	_, err := s.Candles(context.Background(), Request{
-		Symbol: btc,
-		From:   time.Unix(1796000000, 0),
-		To:     time.Unix(1796954400, 0),
-	})
-	if err == nil || !strings.Contains(err.Error(), "IDX") {
-		t.Errorf("err = %v", err)
+func TestYahooUniversalNative(t *testing.T) {
+	// Adapter tidak menyaring pasar: Native dikirim apa adanya, termasuk
+	// ticker US/index dan simbol di luar IDX/US.
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Write([]byte(`{"chart":{"result":[{"meta":{"gmtoffset":-18000},"timestamp":[1796954400],
+			"indicators":{"quote":[{"open":[10],"high":[11],"low":[9],"close":[10],"volume":[100]}],"adjclose":[{"adjclose":[10]}]}}],"error":null}}`))
+	}))
+	defer srv.Close()
+
+	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	for _, tc := range []struct {
+		sym  market.Symbol
+		path string
+	}{
+		{market.Symbol{Market: market.US, Code: "AAPL", Quote: "USD", Native: "AAPL"}, "/AAPL"},
+		{market.Symbol{Market: market.US, Code: "^GSPC", Quote: "USD", Native: "^GSPC"}, "/^GSPC"},
+	} {
+		rows, err := s.Candles(context.Background(), Request{
+			Symbol: tc.sym,
+			From:   time.Unix(1796000000, 0),
+			To:     time.Unix(1796954400, 0),
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.sym.Native, err)
+		}
+		if len(rows) != 1 || gotPath != tc.path {
+			t.Errorf("%s: rows=%d path=%q, mau path %q", tc.sym.Native, len(rows), gotPath, tc.path)
+		}
 	}
 }

@@ -107,6 +107,18 @@ func Default() *Config {
 				SeasonYears:           5,
 				CacheTTL:              time.Hour,
 			},
+			"us": {
+				Name:                  "us",
+				SMA:                   []int{20, 50, 200},
+				EMAFast:               20,
+				EMASlow:               50,
+				SRWeeks:               52,
+				SRTolerancePct:        1.0,
+				SRClusterTolerancePct: 1.0,
+				ChartDays:             90,
+				SeasonYears:           5,
+				CacheTTL:              time.Hour,
+			},
 		},
 	}
 }
@@ -132,9 +144,9 @@ func Load(path string) (*Config, error) {
 				cfg.Market = m
 				// Pasar saham memakai default yang masuk akal kalau file hanya
 				// menyebut market tanpa profil/simbol.
-				if m == market.IDX {
+				if m == market.IDX || m == market.US {
 					if raw.Profile == "" {
-						cfg.Profile = "stock"
+						cfg.Profile = defaultProfileName(m)
 					}
 					if len(raw.Symbols) == 0 {
 						cfg.Symbols = market.DefaultSymbols(m)
@@ -156,19 +168,26 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
+// defaultProfileName adalah profil bawaan untuk satu pasar.
+func defaultProfileName(m market.Market) string {
+	switch m {
+	case market.IDX:
+		return "stock"
+	case market.US:
+		return "us"
+	default:
+		return "crypto"
+	}
+}
+
 // normalizeProfileForMarket membetulkan profil bawaan lawan pasar yang sering
 // tertinggal saat config lama ditambah field market (mis. market=idx tapi
 // profile masih "crypto"). Profil kustom dengan nama lain tidak disentuh.
 func (c *Config) normalizeProfileForMarket() {
-	switch c.Market {
-	case market.IDX:
-		if c.Profile == "crypto" {
-			c.Profile = "stock"
-		}
-	case market.Crypto:
-		if c.Profile == "stock" {
-			c.Profile = "crypto"
-		}
+	want := defaultProfileName(c.Market)
+	switch c.Profile {
+	case "crypto", "stock", "us":
+		c.Profile = want
 	}
 }
 
@@ -180,11 +199,7 @@ func (c *Config) UseMarket(m market.Market) {
 		return
 	}
 	c.Market = m
-	if m == market.Crypto {
-		c.Profile = "crypto"
-	} else {
-		c.Profile = "stock"
-	}
+	c.Profile = defaultProfileName(m)
 	c.Symbols = market.DefaultSymbols(m)
 }
 
@@ -245,10 +260,10 @@ func MergeSymbolsFor(path string, mkt market.Market, symbols []string) error {
 	if !changed {
 		return nil
 	}
-	if mkt == market.IDX {
+	if mkt == market.IDX || mkt == market.US {
 		// File yang hanya berisi symbols saham harus tetap terbaca sebagai
-		// pasar IDX, bukan default kripto.
-		raw.Market = string(market.IDX)
+		// pasarnya, bukan default kripto.
+		raw.Market = string(mkt)
 	}
 	return writeRaw(path, raw)
 }
@@ -280,8 +295,8 @@ func RemoveSymbolFor(path string, mkt market.Market, symbol string) error {
 	if !changed {
 		return nil
 	}
-	if mkt == market.IDX {
-		raw.Market = string(market.IDX)
+	if mkt == market.IDX || mkt == market.US {
+		raw.Market = string(mkt)
 	}
 	raw.Symbols = kept
 	return writeRaw(path, raw)
@@ -426,9 +441,7 @@ func (c *Config) Validate() error {
 		return errors.New("config: cache tidak boleh kosong")
 	}
 	switch c.Market {
-	case market.Crypto, market.IDX:
-	case market.US:
-		return errors.New("config: pasar us belum didukung")
+	case market.Crypto, market.IDX, market.US:
 	default:
 		return fmt.Errorf("config: pasar %q tidak dikenal", c.Market)
 	}

@@ -22,6 +22,10 @@ func paletteItems() []paletteItem {
 		{"close", "Tutup tab", "^X w"},
 		{"next", "Tab berikutnya", "tab"},
 		{"prev", "Tab sebelumnya", "shift+tab"},
+		{"profile_crypto", "Profil Crypto (Indodax)", "1"},
+		{"profile_stock", "Profil Stock (IDX/Yahoo)", "2"},
+		{"profile_us", "Profil US/Yahoo universal", "3"},
+		{"profile", "Profil berikutnya", "^X p"},
 		{"refresh", "Refresh laporan", "^X r"},
 		{"sidebar", "Toggle sidebar", "^X b"},
 		{"cache", "Lihat cache", "^X c"},
@@ -168,11 +172,14 @@ func newPrompt(mkt market.Market) promptState {
 	in.CharLimit = 24
 	in.Width = 30
 
-	desc := "Kripto: BTC, eth/idr · saham IDX: BBCA.JK"
+	desc := "Jalur Indodax. Contoh: BTC, eth/idr, btc/usdt"
 	switch mkt {
 	case market.IDX:
 		in.Placeholder = "BBCA, bbca.jk, tlkm"
-		desc = "Saham IDX: BBCA, bbca.jk · kripto: BTC/USDT"
+		desc = "Jalur Yahoo IDX. Contoh: BBCA, bbca.jk, TLKM:JKT"
+	case market.US:
+		in.Placeholder = "AAPL, MSFT, ^GSPC"
+		desc = "Jalur Yahoo universal. Contoh: AAPL, BRK-B, ^GSPC, 0700.HK"
 	}
 	return promptState{label: "Buka simbol", description: desc, input: in}
 }
@@ -216,7 +223,7 @@ func (p *promptState) view(t Theme, areaW, areaH int) string {
 
 	desc := p.description
 	if desc == "" {
-		desc = "Kripto: BTC, eth/idr · saham IDX: BBCA.JK"
+		desc = "Masukkan simbol sesuai profil aktif."
 	}
 	hint := p.hint
 	if hint == "" {
