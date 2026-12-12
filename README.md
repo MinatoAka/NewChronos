@@ -1,6 +1,10 @@
 <p align="center">
   <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.27.3%2B-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27.3+"></a>
+  <a href="https://github.com/MinatoAka/NewChronos/actions/workflows/ci.yml"><img src="https://github.com/MinatoAka/NewChronos/actions/workflows/ci.yml/badge.svg" alt="Status CI"></a>
+  <a href="https://github.com/MinatoAka/NewChronos/tags"><img src="https://img.shields.io/github/v/tag/MinatoAka/NewChronos?style=for-the-badge" alt="Tag terbaru"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="Lisensi MIT"></a>
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Android-lightgrey?style=for-the-badge" alt="Linux dan Android (Termux)">
+  <img src="https://img.shields.io/badge/TUI-Bubble_Tea-black?style=for-the-badge" alt="Dibangun dengan Bubble Tea">
   <a href="https://saweria.co/AKaAturDompet"><img src="https://img.shields.io/badge/Support-Saweria-FF5722?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white" alt="Dukung via Saweria"></a>
 </p>
 
