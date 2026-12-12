@@ -79,7 +79,7 @@ func TestSidebarShowsNeofetchMini(t *testing.T) {
 	}
 	lines := m.sidebarLines(24, 28)
 	joined := strings.Join(lines, "\n")
-	for _, want := range []string{"◆ sys", "Linux arm64", "RAM", "38% · 3,1 GB", "▰", "▱", "2% proc", "11% sys", "3j 3m"} {
+	for _, want := range []string{"◆ sys", "Linux arm64", "RAM", "38% · 8 GB", "▰", "▱", "2% proc", "11% sys", "3j 3m"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("sidebar tidak memuat %q:\n%s", want, joined)
 		}

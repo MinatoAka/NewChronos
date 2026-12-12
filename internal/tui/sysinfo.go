@@ -321,7 +321,7 @@ func (m *Model) sysInfoLines(width int) []string {
 	}
 	if s.ramOK && s.ramTotalMB > 0 {
 		pct := float64(s.ramUsedMB) / float64(s.ramTotalMB) * 100
-		size := strconv.Itoa(int(pct+0.5)) + "% · " + formatGB(s.ramUsedMB) + " GB"
+		size := strconv.Itoa(int(pct+0.5)) + "% · " + formatGB(s.ramTotalMB) + " GB"
 		cells := width - 4 - 1 - len(size)
 		if cells > 10 {
 			cells = 10
