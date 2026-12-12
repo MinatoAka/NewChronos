@@ -418,17 +418,6 @@ go test ./...
 Seluruh test berjalan secara offline menggunakan `httptest` dan cache
 sementara. Test tidak membutuhkan API key dan tidak memanggil jaringan nyata.
 
-## Roadmap
-
-- [x] Rilis v1 untuk kripto IDR melalui Indodax
-- [x] Dukungan pair USDT (BTC/USDT, ETH/USDT, dan 10 pair lainnya)
-- [x] TUI, plain, JSON, dan CSV
-- [x] SMA, EMA, cross, S&R mingguan, dan seasonality
-- [x] Tema, keybind kustom, ekspor, dan grafik braille
-- [x] Dukungan saham lokal IDX melalui Yahoo Finance (adjusted close)
-- [x] Yahoo universal: saham US dan ticker Yahoo lain (indeks, bursa asing, forex)
-- [x] Tab profil Crypto/Stock/US terpisah di TUI
-
 ## Dukungan
 
 Jika NewChronos bermanfaat, kamu dapat mendukung pengembangannya melalui
