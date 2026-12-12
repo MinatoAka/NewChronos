@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -15,7 +14,7 @@ import (
 	"time"
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
-	"github.com/MinatoAka/myhttp"
+	"github.com/MinatoAka/myhttp/browser"
 )
 
 // DefaultYahooURL adalah endpoint chart publik Yahoo Finance. Dipakai untuk
@@ -28,14 +27,15 @@ const alternateYahooURL = "https://query2.finance.yahoo.com/v8/finance/chart"
 
 // Yahoo mengambil candle harian saham IDX/US dari Yahoo Finance.
 type Yahoo struct {
-	Client  *myhttp.Client
+	Browser *browser.Browser
 	BaseURL string
 }
 
-// NewYahoo membuat adapter dengan timeout tertentu. Transport HTTP
-// memakai myhttp dengan User-Agent browser normal (lihat client.go).
+// NewYahoo membuat adapter dengan timeout tertentu. Request lewat
+// mode browser myhttp: profile ChromeDesktop + session cookie,
+// dengan retry dari transport myhttp di bawahnya (lihat client.go).
 func NewYahoo(timeout time.Duration) *Yahoo {
-	return &Yahoo{Client: newSourceClient(timeout)}
+	return &Yahoo{Browser: newYahooBrowser(timeout)}
 }
 
 func (s *Yahoo) ID() string { return "yahoo" }
@@ -199,34 +199,23 @@ func (s *Yahoo) fetch(ctx context.Context, base string, req Request) ([]chronosc
 	return dedup, nil
 }
 
-// get mengambil satu URL. Retry untuk error jaringan, HTTP 429,
-// dan 5xx sepenuhnya di transport myhttp (lihat client.go); fungsi
-// ini hanya memetakan respons akhir ke body atau error.
+// get mengambil satu URL lewat mode browser myhttp. Retry untuk
+// error jaringan, HTTP 429, dan 5xx sepenuhnya di transport myhttp
+// di bawah Browser (lihat client.go); fungsi ini hanya memetakan
+// respons akhir ke body atau error.
 func (s *Yahoo) get(ctx context.Context, target string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return nil, err
-	}
-	// User-Agent disuntikkan transport myhttp, tidak perlu di-set manual.
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := httpClientFor(s.Client).Do(req)
+	doc, err := yahooBrowserFor(s.Browser).Get(ctx, target)
 	if err != nil {
 		return nil, fmt.Errorf("yahoo: %w", err)
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return nil, fmt.Errorf("yahoo: baca respons: %w", err)
-	}
-	if resp.StatusCode == http.StatusNotFound && len(bytes.TrimSpace(body)) > 0 && bytes.TrimSpace(body)[0] == '{' {
+	body := []byte(doc.HTML)
+	if doc.Status == http.StatusNotFound && len(bytes.TrimSpace(body)) > 0 && bytes.TrimSpace(body)[0] == '{' {
 		// Yahoo membalas JSON error untuk ticker yang tidak ada; biarkan
 		// parser memetakannya ke ErrNoData.
 		return body, nil
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("yahoo: HTTP %d: %s", resp.StatusCode, snippet(body))
+	if doc.Status != http.StatusOK {
+		return nil, fmt.Errorf("yahoo: HTTP %d: %s", doc.Status, snippet(body))
 	}
 	if len(bytes.TrimSpace(body)) == 0 {
 		return nil, errors.New("yahoo: respons kosong")

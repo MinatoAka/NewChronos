@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MinatoAka/myhttp/browser"
+
 	"github.com/MinatoAka/NewChronos/internal/market"
 )
 
@@ -26,8 +28,14 @@ func TestYahooCandles(t *testing.T) {
 	var gotPath, gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
-		if ua := r.Header.Get("User-Agent"); ua != browserUA {
+		if ua := r.Header.Get("User-Agent"); ua != browser.ChromeDesktop.UserAgent {
 			t.Errorf("User-Agent = %q", ua)
+		}
+		if r.Header.Get("Sec-CH-UA") == "" {
+			t.Error("header Sec-CH-UA dari profile ChromeDesktop tidak terkirim")
+		}
+		if accept := r.Header.Get("Accept"); accept != "application/json" {
+			t.Errorf("Accept = %q", accept)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		// Sengaja tidak urut; satu baris null harus dilewati.
@@ -42,7 +50,7 @@ func TestYahooCandles(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
+	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
 	rows, err := s.Candles(context.Background(), Request{
 		Symbol: idx(t, "BBCA"),
 		From:   time.Unix(1794448800, 0),
@@ -75,6 +83,35 @@ func TestYahooCandles(t *testing.T) {
 	}
 }
 
+func TestYahooBrowserSessionCookie(t *testing.T) {
+	// Cookie dari respons pertama harus ikut terkirim pada request
+	// berikutnya lewat session yang sama (mode browser myhttp).
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 2 {
+			if c := r.Header.Get("Cookie"); !strings.Contains(c, "nc_test=1") {
+				t.Errorf("request kedua tanpa cookie session: %q", c)
+			}
+		} else {
+			http.SetCookie(w, &http.Cookie{Name: "nc_test", Value: "1", Path: "/"})
+		}
+		w.Write([]byte(`{"chart":{"result":[{"meta":{"gmtoffset":25200},"timestamp":[1796954400],
+			"indicators":{"quote":[{"open":[1],"high":[1],"low":[1],"close":[1],"volume":[1]}],"adjclose":[{"adjclose":[1]}]}}],"error":null}}`))
+	}))
+	defer srv.Close()
+
+	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
+	for i := 0; i < 2; i++ {
+		if _, err := s.Candles(context.Background(), Request{
+			Symbol: idx(t, "BBCA"),
+			From:   time.Unix(1796000000, 0),
+			To:     time.Unix(1796954400, 0),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestYahooFallbackOHLC(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"chart":{"result":[{
@@ -85,7 +122,7 @@ func TestYahooFallbackOHLC(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
+	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
 	rows, err := s.Candles(context.Background(), Request{
 		Symbol: idx(t, "BBCA"),
 		From:   time.Unix(1796000000, 0),
@@ -111,7 +148,7 @@ func TestYahooRetries429(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
+	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
 	rows, err := s.Candles(context.Background(), Request{
 		Symbol: idx(t, "BBCA"),
 		From:   time.Unix(1796000000, 0),
@@ -146,7 +183,7 @@ func TestYahooErrors(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
+			s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
 			_, err := s.Candles(context.Background(), Request{
 				Symbol: idx(t, "BBCA"),
 				From:   time.Unix(1796000000, 0),
@@ -176,7 +213,7 @@ func TestYahooUniversalNative(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
+	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
 	for _, tc := range []struct {
 		sym  market.Symbol
 		path string
