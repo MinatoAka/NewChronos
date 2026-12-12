@@ -16,9 +16,10 @@ Yahoo universal lain) dalam satu tampilan: grafik harga, SMA, EMA dan cross,
 support/resistance mingguan, serta seasonality bulanan.
 
 > [!NOTE]
-> Versi 0.2.1 mendukung kripto dengan quote **IDR** dan **USDT** melalui
+> Versi 0.2.2 mendukung kripto dengan quote **IDR** dan **USDT** melalui
 > Indodax, plus saham lokal **IDX** dan saham **US**/ticker Yahoo universal
-> melalui Yahoo Finance dengan adjusted close.
+> melalui Yahoo Finance dengan adjusted close. Sidebar TUI juga
+> menampilkan sysinfo mini ala neofetch (OS, RAM, CPU, uptime).
 
 ## Fitur
 
@@ -36,6 +37,9 @@ support/resistance mingguan, serta seasonality bulanan.
   per bulan, lengkap dengan insight bulan terbaik, terburuk, dan paling
   konsisten.
 - **Sparkline tren mini** di samping setiap simbol pada sidebar TUI.
+- **Sysinfo mini ala neofetch** di kaki sidebar: OS, bar RAM `▰▰▱▱`
+  (persen usage + total), CPU proses/sistem, dan uptime — dibaca lokal
+  dari `/proc`/`syscall` tiap detik, tanpa library tambahan.
 - **10 tema bawaan** dengan preview langsung melalui command palette. Pilihan
   tema tersimpan ke `config.json`.
 - **Keybind dapat di-customize** melalui `config.json`.
