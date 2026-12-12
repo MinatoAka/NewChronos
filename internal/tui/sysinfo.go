@@ -214,8 +214,8 @@ func formatGB(mb uint64) string {
 	return strings.TrimSuffix(s, ",0")
 }
 
-// ramBar menggambar bar neofetch selebar cells berupa garis tipis:
-// ━ terisi sesuai persen, ─ sisanya. Tema ASCII memakai #/-.
+// ramBar menggambar bar neofetch selebar cells: ▰ terisi sesuai
+// persen, ▱ sisanya. Tema ASCII memakai #/-.
 func (m *Model) ramBar(pct float64, cells int) string {
 	if cells < 1 {
 		cells = 1
@@ -227,7 +227,7 @@ func (m *Model) ramBar(pct float64, cells int) string {
 	if filled > cells {
 		filled = cells
 	}
-	full, empty := "━", "─"
+	full, empty := "▰", "▱"
 	if m.theme.ASCII {
 		full, empty = "#", "-"
 	}
@@ -255,7 +255,7 @@ func (m *Model) sysInfoLines(width int) []string {
 	}
 	if s.ramOK && s.ramTotalMB > 0 {
 		pct := float64(s.ramUsedMB) / float64(s.ramTotalMB) * 100
-		size := formatGB(s.ramUsedMB) + "/" + formatGB(s.ramTotalMB) + " GB"
+		size := strconv.Itoa(int(pct+0.5)) + "% · " + formatGB(s.ramUsedMB) + " GB"
 		cells := width - 4 - 1 - len(size)
 		if cells > 10 {
 			cells = 10
