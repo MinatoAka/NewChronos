@@ -19,6 +19,10 @@ jobs:
     name: Go test
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Repo ini object-format SHA-256; tanpa ini checkout membuat repo
+      # SHA-1 dan fetch gagal ("couldn't find remote ref <sha>").
+      GIT_DEFAULT_HASH: sha256
 
     steps:
       - name: Checkout
