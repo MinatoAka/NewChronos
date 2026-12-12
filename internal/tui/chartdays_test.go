@@ -120,6 +120,42 @@ func TestChartDaysRejectsOutOfRange(t *testing.T) {
 	}
 }
 
+func TestCloseTabRemovesSymbolFromConfig(t *testing.T) {
+	path := writeConfig(t, `{
+  "symbols": ["BTC/IDR", "XRP/IDR"],
+  "profiles": {"crypto": {"chart_days": 90}}
+}`)
+	m := New(Options{
+		NoColor:    true,
+		Symbols:    []string{"BTC/IDR", "XRP/IDR"},
+		ConfigPath: path,
+		Now:        func() time.Time { return fixed },
+	})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	// tutup tab aktif (XRP, tab kedua)
+	m.active = 1
+	m.closeTab()
+
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
+		t.Errorf("symbols setelah tutup tab = %q", got)
+	}
+
+	// tab terakhir tidak bisa ditutup, jadi simbolnya tetap tersimpan
+	m.closeTab()
+	cfg, err = config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
+		t.Errorf("tab terakhir tidak boleh menghapus simbol, dapat %q", got)
+	}
+}
+
 func TestOpenSymbolPersistsToConfig(t *testing.T) {
 	path := writeConfig(t, `{
   "symbols": ["BTC/IDR"],

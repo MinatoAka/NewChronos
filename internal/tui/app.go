@@ -596,6 +596,11 @@ func (m *Model) closeTab() tea.Cmd {
 		m.active = len(m.tabs) - 1
 	}
 	m.addLog("tutup " + name)
+	if m.configPath != "" {
+		if err := config.RemoveSymbol(m.configPath, name); err != nil {
+			m.addLog("simbol tidak dihapus dari config: " + err.Error())
+		}
+	}
 	return m.setFlash("tab "+name+" ditutup", false)
 }
 

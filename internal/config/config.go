@@ -184,6 +184,32 @@ func MergeSymbols(path string, symbols []string) error {
 	return writeRaw(path, raw)
 }
 
+// RemoveSymbol menghapus simbol dari daftar symbols di config.json. Simbol
+// lain tetap pada urutannya; simbol yang tidak ada tidak menghasilkan error.
+func RemoveSymbol(path, symbol string) error {
+	if path == "" {
+		return nil
+	}
+	raw, err := loadRaw(path)
+	if err != nil {
+		return err
+	}
+	kept := raw.Symbols[:0]
+	changed := false
+	for _, s := range raw.Symbols {
+		if sameSymbol(s, symbol) {
+			changed = true
+			continue
+		}
+		kept = append(kept, s)
+	}
+	if !changed {
+		return nil
+	}
+	raw.Symbols = kept
+	return writeRaw(path, raw)
+}
+
 // SetChartDays menulis chart_days untuk profil tertentu di config.json,
 // membuat entri profil bila belum ada. Profil lain tidak disentuh.
 func SetChartDays(path, profile string, days int) error {

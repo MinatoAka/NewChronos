@@ -114,6 +114,29 @@ func TestMergeSymbolsSeedsFromTabs(t *testing.T) {
 	}
 }
 
+func TestRemoveSymbolKeepsOthers(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	if err := MergeSymbols(p, []string{"BTC/IDR", "ETH/IDR", "XRP/IDR"}); err != nil {
+		t.Fatal(err)
+	}
+	// bentuk kanonik lain untuk simbol yang sama tetap terhapus
+	if err := RemoveSymbol(p, "eth"); err != nil {
+		t.Fatal(err)
+	}
+	// simbol yang tidak ada tidak mengubah apa pun
+	if err := RemoveSymbol(p, "SOL/IDR"); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,XRP/IDR" {
+		t.Errorf("symbols = %q", got)
+	}
+}
+
 func TestSetChartDaysCreatesMissingProfile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
 	if err := SetChartDays(p, "crypto", 45); err != nil {

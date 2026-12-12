@@ -187,8 +187,9 @@ Dua pengaturan juga dapat diubah langsung dari TUI lewat `ctrl+p`:
 - **Ganti tema** — lihat bagian [Tema dan Keybind](#tema-dan-keybind).
 
 Simbol yang dibuka lewat `ctrl+x` lalu `n` juga otomatis ditambahkan ke daftar
-`symbols` di `config.json` (tanpa duplikat), sehingga tetap ada pada sesi
-berikutnya. Menutup tab tidak menghapusnya dari konfigurasi.
+`symbols` di `config.json` (tanpa duplikat). Menutup tab lewat `ctrl+x` lalu
+`w` menghapus simbol tersebut dari daftar, sehingga isi `symbols` selalu sama
+dengan tab yang terbuka. Tab terakhir tidak bisa ditutup.
 
 ## Konfigurasi
 
@@ -239,7 +240,7 @@ Contoh konfigurasi singkat:
 | Field | Keterangan |
 |---|---|
 | `cache` | Lokasi file cache, default `cache.json` |
-| `symbols` | Daftar simbol tab; simbol baru dari TUI ditambahkan otomatis |
+| `symbols` | Daftar simbol tab; dibuka/ditutup dari TUI ikut diperbarui |
 | `profile` | Profil aktif yang digunakan |
 | `theme` | Tema awal; diperbarui otomatis saat tema dipilih dari TUI |
 | `http_timeout_seconds` | Timeout request data |
