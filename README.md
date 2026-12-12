@@ -120,20 +120,20 @@ Kloning repository lalu bangun binary:
 ```bash
 git clone https://github.com/MinatoAka/NewChronos.git
 cd NewChronos
-go build -o chronos ./cmd/newchronos
+go build ./cmd/newchronos
 ```
 
 Jalankan TUI dengan simbol default dari konfigurasi:
 
 ```bash
-./chronos
+./newchronos
 ```
 
 Buka satu simbol tertentu:
 
 ```bash
-./chronos btc
-./chronos eth/idr
+./newchronos btc
+./newchronos eth/idr
 ```
 
 Untuk pengembangan tanpa build terpisah:
