@@ -14,9 +14,9 @@ import (
 	"time"
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
+	"github.com/MinatoAka/myhttp"
 
 	"github.com/MinatoAka/NewChronos/internal/market"
-	"github.com/MinatoAka/NewChronos/internal/version"
 )
 
 // DefaultIndodaxURL adalah endpoint chart publik Indodax. Sejak Desember 2026
@@ -28,17 +28,15 @@ var ErrNoData = errors.New("tidak ada data")
 
 // Indodax mengambil candle harian dari chart web Indodax.
 type Indodax struct {
-	Client  *http.Client
+	Client  *myhttp.Client
 	BaseURL string
 }
 
-// NewIndodax membuat adapter dengan timeout tertentu.
+// NewIndodax membuat adapter dengan timeout tertentu. Transport HTTP
+// memakai myhttp dengan User-Agent browser normal (lihat client.go).
 func NewIndodax(timeout time.Duration) *Indodax {
-	if timeout <= 0 {
-		timeout = 20 * time.Second
-	}
 	return &Indodax{
-		Client:  &http.Client{Timeout: timeout},
+		Client:  newSourceClient(timeout),
 		BaseURL: DefaultIndodaxURL,
 	}
 }
@@ -81,14 +79,10 @@ func (s *Indodax) Candles(ctx context.Context, req Request) ([]chronoscalc.Candl
 	if err != nil {
 		return nil, err
 	}
-	hreq.Header.Set("User-Agent", "NewChronos/"+version.Version+" (terminal; +https://github.com/MinatoAka/NewChronos)")
+	// User-Agent disuntikkan transport myhttp, tidak perlu di-set manual.
 	hreq.Header.Set("Accept", "application/json")
 
-	client := s.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	resp, err := client.Do(hreq)
+	resp, err := httpClientFor(s.Client).Do(hreq)
 	if err != nil {
 		return nil, fmt.Errorf("indodax: %w", err)
 	}

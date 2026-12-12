@@ -24,7 +24,7 @@ func TestIndodaxCandles(t *testing.T) {
 	var gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotQuery = r.URL.RawQuery
-		if ua := r.Header.Get("User-Agent"); !strings.Contains(ua, "NewChronos") {
+		if ua := r.Header.Get("User-Agent"); ua != browserUA {
 			t.Errorf("User-Agent = %q", ua)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -37,7 +37,7 @@ func TestIndodaxCandles(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Indodax{Client: srv.Client(), BaseURL: srv.URL}
+	s := &Indodax{Client: newSourceClient(0), BaseURL: srv.URL}
 	rows, err := s.Candles(context.Background(), Request{
 		Symbol: btc(t),
 		From:   time.Unix(1795910400, 0),
@@ -81,7 +81,7 @@ func TestIndodaxErrors(t *testing.T) {
 				w.Write([]byte(tc.body))
 			}))
 			defer srv.Close()
-			s := &Indodax{Client: srv.Client(), BaseURL: srv.URL}
+			s := &Indodax{Client: newSourceClient(0), BaseURL: srv.URL}
 			_, err := s.Candles(context.Background(), Request{
 				Symbol: btc(t),
 				From:   time.Unix(1795910400, 0),

@@ -15,8 +15,7 @@ import (
 	"time"
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
-
-	"github.com/MinatoAka/NewChronos/internal/version"
+	"github.com/MinatoAka/myhttp"
 )
 
 // DefaultYahooURL adalah endpoint chart publik Yahoo Finance. Dipakai untuk
@@ -29,23 +28,14 @@ const alternateYahooURL = "https://query2.finance.yahoo.com/v8/finance/chart"
 
 // Yahoo mengambil candle harian saham IDX/US dari Yahoo Finance.
 type Yahoo struct {
-	Client  *http.Client
+	Client  *myhttp.Client
 	BaseURL string
-	// Backoff opsional; nil berarti tanpa jeda (dipakai tes offline).
-	Backoff func(attempt int) time.Duration
 }
 
-// NewYahoo membuat adapter dengan timeout tertentu.
+// NewYahoo membuat adapter dengan timeout tertentu. Transport HTTP
+// memakai myhttp dengan User-Agent browser normal (lihat client.go).
 func NewYahoo(timeout time.Duration) *Yahoo {
-	if timeout <= 0 {
-		timeout = 20 * time.Second
-	}
-	return &Yahoo{
-		Client: &http.Client{Timeout: timeout},
-		Backoff: func(attempt int) time.Duration {
-			return time.Duration(attempt) * 400 * time.Millisecond
-		},
-	}
+	return &Yahoo{Client: newSourceClient(timeout)}
 }
 
 func (s *Yahoo) ID() string { return "yahoo" }
@@ -209,75 +199,39 @@ func (s *Yahoo) fetch(ctx context.Context, base string, req Request) ([]chronosc
 	return dedup, nil
 }
 
+// get mengambil satu URL. Retry untuk error jaringan, HTTP 429,
+// dan 5xx sepenuhnya di transport myhttp (lihat client.go); fungsi
+// ini hanya memetakan respons akhir ke body atau error.
 func (s *Yahoo) get(ctx context.Context, target string) ([]byte, error) {
-	client := s.Client
-	if client == nil {
-		client = http.DefaultClient
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
 	}
-	var lastErr error
-	for attempt := 0; attempt < 2; attempt++ {
-		if attempt > 0 {
-			if err := sleepCtx(ctx, s.backoff(attempt)); err != nil {
-				return nil, err
-			}
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("User-Agent", "NewChronos/"+version.Version+" (terminal; +https://github.com/MinatoAka/NewChronos)")
-		req.Header.Set("Accept", "application/json")
+	// User-Agent disuntikkan transport myhttp, tidak perlu di-set manual.
+	req.Header.Set("Accept", "application/json")
 
-		resp, err := client.Do(req)
-		if err != nil {
-			lastErr = fmt.Errorf("yahoo: %w", err)
-			continue
-		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		resp.Body.Close()
-		if readErr != nil {
-			lastErr = fmt.Errorf("yahoo: baca respons: %w", readErr)
-			continue
-		}
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			lastErr = fmt.Errorf("yahoo: HTTP %d: %s", resp.StatusCode, snippet(body))
-			continue
-		}
-		if resp.StatusCode == http.StatusNotFound && len(bytes.TrimSpace(body)) > 0 && bytes.TrimSpace(body)[0] == '{' {
-			// Yahoo membalas JSON error untuk ticker yang tidak ada; biarkan
-			// parser memetakannya ke ErrNoData.
-			return body, nil
-		}
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("yahoo: HTTP %d: %s", resp.StatusCode, snippet(body))
-		}
-		if len(bytes.TrimSpace(body)) == 0 {
-			return nil, errors.New("yahoo: respons kosong")
-		}
+	resp, err := httpClientFor(s.Client).Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("yahoo: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, fmt.Errorf("yahoo: baca respons: %w", err)
+	}
+	if resp.StatusCode == http.StatusNotFound && len(bytes.TrimSpace(body)) > 0 && bytes.TrimSpace(body)[0] == '{' {
+		// Yahoo membalas JSON error untuk ticker yang tidak ada; biarkan
+		// parser memetakannya ke ErrNoData.
 		return body, nil
 	}
-	return nil, lastErr
-}
-
-func (s *Yahoo) backoff(attempt int) time.Duration {
-	if s.Backoff == nil {
-		return 0
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("yahoo: HTTP %d: %s", resp.StatusCode, snippet(body))
 	}
-	return s.Backoff(attempt)
-}
-
-func sleepCtx(ctx context.Context, d time.Duration) error {
-	if d <= 0 {
-		return nil
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil, errors.New("yahoo: respons kosong")
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
+	return body, nil
 }
 
 // at mengembalikan nilai ke-i, atau 0 kalau indeks di luar jangkauan/null.

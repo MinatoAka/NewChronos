@@ -325,6 +325,10 @@ NewChronos mengambil candle harian dari sumber sesuai pasar, kemudian
 menyimpannya di `cache.json`:
 
 - Kripto: Indodax melalui endpoint chart `tradingview/history_v2?tf=1D`.
+- Transport HTTP kedua sumber memakai [`myhttp`](https://github.com/MinatoAka/myhttp)
+  dengan User-Agent browser Chrome normal; retry error jaringan, HTTP 429,
+  dan 5xx ditangani transport tersebut. Mode browser khusus Yahoo disiapkan
+  sebagai cadangan bila endpoint Yahoo mulai menolak request biasa.
 - Saham IDX/US dan ticker Yahoo lain: Yahoo Finance tanpa API key
   (`v8/finance/chart`), dengan adjusted close supaya split dan dividen tidak
   memutus grafik. Host `query2` dicoba otomatis bila `query1` menolak

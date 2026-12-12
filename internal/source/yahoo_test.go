@@ -26,7 +26,7 @@ func TestYahooCandles(t *testing.T) {
 	var gotPath, gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
-		if ua := r.Header.Get("User-Agent"); !strings.Contains(ua, "NewChronos") {
+		if ua := r.Header.Get("User-Agent"); ua != browserUA {
 			t.Errorf("User-Agent = %q", ua)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -42,7 +42,7 @@ func TestYahooCandles(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
 	rows, err := s.Candles(context.Background(), Request{
 		Symbol: idx(t, "BBCA"),
 		From:   time.Unix(1794448800, 0),
@@ -85,7 +85,7 @@ func TestYahooFallbackOHLC(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
 	rows, err := s.Candles(context.Background(), Request{
 		Symbol: idx(t, "BBCA"),
 		From:   time.Unix(1796000000, 0),
@@ -111,7 +111,7 @@ func TestYahooRetries429(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
 	rows, err := s.Candles(context.Background(), Request{
 		Symbol: idx(t, "BBCA"),
 		From:   time.Unix(1796000000, 0),
@@ -146,7 +146,7 @@ func TestYahooErrors(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+			s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
 			_, err := s.Candles(context.Background(), Request{
 				Symbol: idx(t, "BBCA"),
 				From:   time.Unix(1796000000, 0),
@@ -176,7 +176,7 @@ func TestYahooUniversalNative(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	s := &Yahoo{Client: newSourceClient(0), BaseURL: srv.URL}
 	for _, tc := range []struct {
 		sym  market.Symbol
 		path string
