@@ -418,11 +418,6 @@ go test ./...
 Seluruh test berjalan secara offline menggunakan `httptest` dan cache
 sementara. Test tidak membutuhkan API key dan tidak memanggil jaringan nyata.
 
-## Dukungan
-
-Jika NewChronos bermanfaat, kamu dapat mendukung pengembangannya melalui
-[Saweria](https://saweria.co/AKaAturDompet).
-
 ## Lisensi
 
 NewChronos dilisensikan di bawah [MIT License](LICENSE).
