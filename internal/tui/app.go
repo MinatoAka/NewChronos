@@ -1119,7 +1119,7 @@ func (m *Model) headerView(w int) string {
 	if m.theme.ASCII {
 		mark = "*"
 	}
-	line := m.theme.Accent.Bold(true).Render(mark+" NewChronos") + m.theme.Muted.Render(" v1")
+	line := m.theme.Accent.Bold(true).Render(mark+" NewChronos") + m.theme.Muted.Render(" v"+version.Version)
 	// Sakelar tab profil: Crypto (Indodax) dan Stock (IDX/Yahoo).
 	for _, pm := range []market.Market{market.Crypto, market.IDX, market.US} {
 		label := " " + profileLabel(pm) + " "
@@ -1547,7 +1547,7 @@ func (m *Model) helpView(areaW, areaH int) string {
 			lines = append(lines, "  "+key+strings.Repeat(" ", gap)+m.theme.Muted.Render(row[1]))
 		}
 	}
-	lines = append(lines, "", m.theme.Muted.Render("v1 · data Indodax/Yahoo · esc untuk menutup"))
+	lines = append(lines, "", m.theme.Muted.Render("v"+version.Version+" · data Indodax/Yahoo · esc untuk menutup"))
 
 	maxH := areaH - 4
 	if maxH < 6 {
