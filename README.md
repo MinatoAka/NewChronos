@@ -327,6 +327,14 @@ menyimpannya di `cache.json`:
   request. Adapter Yahoo bersifat universal: `Native` dikirim apa adanya
   tanpa menyaring pasar.
 
+> [!WARNING]
+> Endpoint chart Yahoo di atas sifatnya **publik dan tidak resmi** — bukan
+> API resmi dengan jaminan ketersediaan. Yahoo bisa sewaktu-waktu
+> membatasi, mengubah, atau menutupnya tanpa pemberitahuan. Kalau data
+> saham lagi tidak bisa diambil, itu kemungkinan besar karena endpointnya,
+> bukan bug NewChronos. Cache tetap dipakai sebagai fallback stale bila
+> tersedia.
+
 Perilaku cache:
 
 - Data yang masih berada dalam TTL profil digunakan tanpa request baru.
