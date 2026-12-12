@@ -134,33 +134,111 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
-// Save menulis konfigurasi ke path agar tetap tersimpan untuk sesi berikutnya.
-// Pengaturan yang tidak ingin ditimpa (mis. keybind) diabaikan dan tetap diisi
-// dari file asli.
+// Save menulis preferensi yang diubah dari TUI ke path agar tersimpan untuk
+// sesi berikutnya. Hanya tema yang ditulis; field lain tetap dari file asli.
 func (c *Config) Save(path string) error {
 	if path == "" {
 		return nil
 	}
-	b, err := os.ReadFile(path)
+	raw, err := loadRaw(path)
+	if err != nil {
+		return err
+	}
+	raw.Theme = c.Theme
+	return writeRaw(path, raw)
+}
+
+// AddSymbol menambahkan satu simbol ke daftar symbols di config.json.
+func AddSymbol(path, symbol string) error {
+	return MergeSymbols(path, []string{symbol})
+}
+
+// MergeSymbols menambahkan simbol yang belum ada ke config.json tanpa
+// menghapus simbol lain dan tanpa mengubah urutan yang sudah tersimpan.
+// Perbandingan memakai simbol ternormalisasi, jadi "btc" == "BTC/IDR".
+func MergeSymbols(path string, symbols []string) error {
+	if path == "" || len(symbols) == 0 {
+		return nil
+	}
+	raw, err := loadRaw(path)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for _, sym := range symbols {
+		found := false
+		for _, s := range raw.Symbols {
+			if sameSymbol(s, sym) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			raw.Symbols = append(raw.Symbols, sym)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return writeRaw(path, raw)
+}
+
+// SetChartDays menulis chart_days untuk profil tertentu di config.json,
+// membuat entri profil bila belum ada. Profil lain tidak disentuh.
+func SetChartDays(path, profile string, days int) error {
+	if path == "" || profile == "" {
+		return nil
+	}
+	raw, err := loadRaw(path)
+	if err != nil {
+		return err
+	}
+	if raw.Profiles == nil {
+		raw.Profiles = make(map[string]rawProfile)
+	}
+	p := raw.Profiles[profile]
+	p.ChartDays = days
+	raw.Profiles[profile] = p
+	return writeRaw(path, raw)
+}
+
+// loadRaw membaca config mentah. File yang belum ada dianggap config kosong,
+// jadi preferensi TUI tetap bisa disimpan sebelum config.json dibuat.
+func loadRaw(path string) (rawConfig, error) {
 	var raw rawConfig
+	b, err := os.ReadFile(path)
 	switch {
 	case err == nil:
 		if err := json.Unmarshal(b, &raw); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return raw, fmt.Errorf("%s: %w", path, err)
 		}
-		raw.Theme = c.Theme
 	case errors.Is(err, fs.ErrNotExist):
-		raw.Theme = c.Theme
+		// mulai dari kosong
 	default:
-		return fmt.Errorf("%s: %w", path, err)
+		return raw, fmt.Errorf("%s: %w", path, err)
 	}
+	return raw, nil
+}
 
+func writeRaw(path string, raw rawConfig) error {
 	out, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {
 		return err
 	}
 	out = append(out, '\n')
 	return os.WriteFile(path, out, 0o644)
+}
+
+// sameSymbol membandingkan dua simbol setelah dinormalisasi, sehingga "btc",
+// "BTC/IDR", dan "BTCIDR" dianggap sama.
+func sameSymbol(a, b string) bool {
+	pa, errA := market.Parse(a)
+	pb, errB := market.Parse(b)
+	if errA != nil || errB != nil {
+		return a == b
+	}
+	return pa.Native == pb.Native
 }
 
 func merge(cfg *Config, raw rawConfig) {

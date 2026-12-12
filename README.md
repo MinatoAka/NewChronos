@@ -180,6 +180,16 @@ Di dalam TUI, laporan aktif juga dapat diekspor ke JSON atau CSV melalui
 command palette. File hasil ekspor disimpan di direktori kerja dengan nama
 `newchronos_<simbol>.json` atau `newchronos_<simbol>.csv` (mis. `newchronos_btc.json`).
 
+Dua pengaturan juga dapat diubah langsung dari TUI lewat `ctrl+p`:
+
+- **Chart days** — jumlah candle grafik harga (`10–365`). Nilai diterapkan ke
+  semua tab yang terbuka dan disimpan ke profil aktif di `config.json`.
+- **Ganti tema** — lihat bagian [Tema dan Keybind](#tema-dan-keybind).
+
+Simbol yang dibuka lewat `ctrl+x` lalu `n` juga otomatis ditambahkan ke daftar
+`symbols` di `config.json` (tanpa duplikat), sehingga tetap ada pada sesi
+berikutnya. Menutup tab tidak menghapusnya dari konfigurasi.
+
 ## Konfigurasi
 
 Konfigurasi bersifat opsional. Tanpa `config.json`, NewChronos menggunakan
@@ -229,7 +239,7 @@ Contoh konfigurasi singkat:
 | Field | Keterangan |
 |---|---|
 | `cache` | Lokasi file cache, default `cache.json` |
-| `symbols` | Daftar simbol yang dibuka sebagai tab TUI |
+| `symbols` | Daftar simbol tab; simbol baru dari TUI ditambahkan otomatis |
 | `profile` | Profil aktif yang digunakan |
 | `theme` | Tema awal; diperbarui otomatis saat tema dipilih dari TUI |
 | `http_timeout_seconds` | Timeout request data |

@@ -47,6 +47,10 @@ func NewLoader(src source.Source, store *cache.Store, cfg *config.Config) *Loade
 // Profile mengembalikan profil yang dipakai loader.
 func (l *Loader) Profile() config.Profile { return l.profile }
 
+// SetChartDays mengganti jumlah candle grafik untuk load berikutnya. Profil
+// disalin per nilai, jadi perubahan tidak menyentuh config asli di disk.
+func (l *Loader) SetChartDays(days int) { l.profile.ChartDays = days }
+
 func (l *Loader) now() time.Time {
 	if l.Now != nil {
 		return l.Now()

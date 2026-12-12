@@ -5,6 +5,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type paletteItem struct {
@@ -24,6 +25,7 @@ func paletteItems() []paletteItem {
 		{"cache", "Lihat cache", "^X c"},
 		{"export", "Ekspor JSON", "^X e"},
 		{"export_csv", "Ekspor CSV", ""},
+		{"chartdays", "Chart days…", ""},
 		{"theme", "Ganti tema", ""},
 		{"help", "Bantuan", "?"},
 		{"quit", "Keluar", "ctrl+c"},
@@ -148,11 +150,13 @@ func (p *palette) view(t Theme, areaW, areaH int) string {
 	return drawBox("command palette", lines, inner+2, len(lines)+2, t.BorderFocus, t.Accent.Bold(true), t.ASCII)
 }
 
-// promptState dipakai untuk input teks satu baris (buka simbol).
+// promptState dipakai untuk input teks satu baris (buka simbol, chart days).
 type promptState struct {
-	open  bool
-	label string
-	input textinput.Model
+	open        bool
+	label       string
+	description string
+	hint        string
+	input       textinput.Model
 }
 
 func newPrompt() promptState {
@@ -162,6 +166,21 @@ func newPrompt() promptState {
 	in.CharLimit = 24
 	in.Width = 30
 	return promptState{label: "Buka simbol", input: in}
+}
+
+// newDaysPrompt menyiapkan input angka untuk jumlah candle grafik harga.
+func newDaysPrompt() promptState {
+	in := textinput.New()
+	in.Placeholder = "90"
+	in.Prompt = "› "
+	in.CharLimit = 4
+	in.Width = 12
+	return promptState{
+		label:       "Chart days",
+		description: "Jumlah candle grafik harga (10–365), berlaku untuk semua tab.",
+		hint:        "enter terapkan · esc batal",
+		input:       in,
+	}
 }
 
 func (p *promptState) show() tea.Cmd {
@@ -186,11 +205,19 @@ func (p *promptState) view(t Theme, areaW, areaH int) string {
 	}
 	p.input.Width = inner - 4
 
+	desc := p.description
+	if desc == "" {
+		desc = "Simbol kripto IDR. Contoh: BTC, eth/idr, SOLIDR"
+	}
+	hint := p.hint
+	if hint == "" {
+		hint = "enter buka · esc batal"
+	}
 	lines := []string{
-		t.Muted.Render("Simbol kripto IDR. Contoh: BTC, eth/idr, SOLIDR"),
+		t.Muted.Render(ansi.Truncate(desc, inner-4, "…")),
 		"",
 		p.input.View(),
-		t.Muted.Render("enter buka · esc batal"),
+		t.Muted.Render(ansi.Truncate(hint, inner-4, "…")),
 	}
 	return drawBox(p.label, lines, inner+2, len(lines)+2, t.BorderFocus, t.Accent.Bold(true), t.ASCII)
 }

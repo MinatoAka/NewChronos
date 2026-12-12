@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,13 @@ type Loader interface {
 	Load(ctx context.Context, sym market.Symbol, force bool) (report.Report, error)
 }
 
+// ChartDaysSetter adalah Loader opsional yang bisa mengganti jumlah candle
+// grafik saat runtime (dipakai perintah "Chart days" di palette). Loader yang
+// tidak mengimplementasikannya tetap aman: nilainya hanya disimpan di config.
+type ChartDaysSetter interface {
+	SetChartDays(days int)
+}
+
 type focus int
 
 const (
@@ -46,9 +54,13 @@ type Options struct {
 	Now     func() time.Time
 	// Keys berisi override keybind dari config (aksi → nama tombol).
 	Keys map[string]string
-	// ConfigPath adalah path ke file config.json. Kalau ada, pilihan tema
-	// akan disimpan ke file ini agar tersimpan di sesi berikutnya.
+	// ConfigPath adalah path ke file config.json. Kalau ada, pilihan tema,
+	// chart days, dan simbol baru disimpan ke file ini.
 	ConfigPath string
+	// Profile adalah nama profil aktif yang dipakai untuk menulis chart_days.
+	Profile string
+	// ChartDays adalah jumlah candle grafik awal (dari config atau flag).
+	ChartDays int
 	// CacheTTL dipakai untuk menandai data stale (CacheAge > TTL).
 	// Nol berarti deteksi stale dimatikan.
 	CacheTTL time.Duration
@@ -83,6 +95,7 @@ type Model struct {
 	help          bool
 	pal           palette
 	prompt        promptState
+	daysPrompt    promptState
 	themePick     themePicker
 	flash         string
 	flashErr      bool
@@ -92,6 +105,8 @@ type Model struct {
 	loadSeq       int
 	spinActive    bool
 	configPath    string
+	profileName   string
+	chartDays     int
 	cacheTTL      time.Duration
 }
 
@@ -126,21 +141,24 @@ func New(opts Options) *Model {
 		keys = keymap.Default()
 	}
 	m := &Model{
-		width:      80,
-		height:     24,
-		theme:      NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
-		noColor:    opts.NoColor,
-		ascii:      opts.ASCII,
-		keys:       keys,
-		loader:     opts.Loader,
-		spin:       newSpinner(),
-		sidebar:    true,
-		pal:        newPalette(),
-		prompt:     newPrompt(),
-		themePick:  newThemePicker(),
-		now:        now,
-		configPath: opts.ConfigPath,
-		cacheTTL:   opts.CacheTTL,
+		width:       80,
+		height:      24,
+		theme:       NewTheme(opts.Theme, opts.NoColor, opts.ASCII),
+		noColor:     opts.NoColor,
+		ascii:       opts.ASCII,
+		keys:        keys,
+		loader:      opts.Loader,
+		spin:        newSpinner(),
+		sidebar:     true,
+		pal:         newPalette(),
+		prompt:      newPrompt(),
+		daysPrompt:  newDaysPrompt(),
+		themePick:   newThemePicker(),
+		now:         now,
+		configPath:  opts.ConfigPath,
+		profileName: opts.Profile,
+		chartDays:   opts.ChartDays,
+		cacheTTL:    opts.CacheTTL,
 	}
 
 	symbols := opts.Symbols
@@ -196,6 +214,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.prompt.open {
 			return m.updatePrompt(msg)
+		}
+		if m.daysPrompt.open {
+			return m.updateDaysPrompt(msg)
 		}
 		if m.themePick.open {
 			return m.updateThemePicker(msg)
@@ -388,6 +409,28 @@ func (m *Model) updatePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func (m *Model) updateDaysPrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.daysPrompt.hide()
+		return m, nil
+	case "enter":
+		raw := strings.TrimSpace(m.daysPrompt.input.Value())
+		m.daysPrompt.hide()
+		if raw == "" {
+			return m, nil
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			return m, m.setFlash("chart days harus angka 10..365", true)
+		}
+		return m, m.setChartDays(n)
+	}
+	var cmd tea.Cmd
+	m.daysPrompt.input, cmd = m.daysPrompt.input.Update(msg)
+	return m, cmd
+}
+
 func (m *Model) updateThemePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+p":
@@ -466,12 +509,43 @@ func (m *Model) runCommand(id string) tea.Cmd {
 		return m.exportJSON()
 	case "export_csv":
 		return m.exportCSV()
+	case "chartdays":
+		m.daysPrompt.description = fmt.Sprintf(
+			"Jumlah candle grafik (10–365). Sekarang %d.", m.chartDays)
+		return m.daysPrompt.show()
 	case "theme":
 		return m.themePick.show(m.theme)
 	case "help":
 		m.help = true
 	}
 	return nil
+}
+
+func (m *Model) setChartDays(n int) tea.Cmd {
+	if n < 10 || n > 365 {
+		return m.setFlash("chart days harus 10..365", true)
+	}
+	m.chartDays = n
+
+	var cmds []tea.Cmd
+	if s, ok := m.loader.(ChartDaysSetter); ok {
+		s.SetChartDays(n)
+		// Muat ulang semua tab tanpa paksa fetch: cache segar dipakai ulang,
+		// jadi biayanya hanya hitung ulang indikator dan grafik.
+		for i := range m.tabs {
+			if c := m.loadTab(i, false); c != nil {
+				cmds = append(cmds, c)
+			}
+		}
+	}
+	if m.configPath != "" {
+		if err := config.SetChartDays(m.configPath, m.profileName, n); err != nil {
+			m.addLog("chart days tidak disimpan: " + err.Error())
+		}
+	}
+	m.addLog(fmt.Sprintf("chart days: %d", n))
+	cmds = append(cmds, m.setFlash(fmt.Sprintf("chart %d candle", n), false))
+	return tea.Batch(cmds...)
 }
 
 func (m *Model) openSymbol(sym market.Symbol) tea.Cmd {
@@ -492,6 +566,11 @@ func (m *Model) openSymbol(sym market.Symbol) tea.Cmd {
 	m.active = len(m.tabs) - 1
 	m.focus = focusReport
 	m.addLog("buka " + sym.String())
+	if m.configPath != "" {
+		if err := config.MergeSymbols(m.configPath, m.tabSymbols()); err != nil {
+			m.addLog("simbol tidak disimpan: " + err.Error())
+		}
+	}
 
 	flash := "tab " + sym.String() + " (dummy)"
 	if m.loader != nil {
@@ -599,6 +678,16 @@ func (m *Model) addLog(s string) {
 	}
 }
 
+// tabSymbols mengembalikan simbol semua tab dalam bentuk kanonik ("BTC/IDR"),
+// dipakai untuk menyimpan daftar simbol ke config.
+func (m *Model) tabSymbols() []string {
+	out := make([]string, 0, len(m.tabs))
+	for _, t := range m.tabs {
+		out = append(out, t.sym.String())
+	}
+	return out
+}
+
 func (m *Model) activeTab() *tab {
 	if len(m.tabs) == 0 {
 		return nil
@@ -626,6 +715,8 @@ func (m *Model) View() string {
 		body = center(m.pal.view(m.theme, w, bodyH), w, bodyH)
 	case m.prompt.open:
 		body = center(m.prompt.view(m.theme, w, bodyH), w, bodyH)
+	case m.daysPrompt.open:
+		body = center(m.daysPrompt.view(m.theme, w, bodyH), w, bodyH)
 	case m.themePick.open:
 		body = center(m.themePick.view(m.theme, w, bodyH), w, bodyH)
 	case m.help:
@@ -1068,6 +1159,7 @@ func (m *Model) helpView(areaW, areaH int) string {
 		}},
 		{"Tampilan", [][2]string{
 			{"ctrl+p → tema", "pilih tema (preview langsung)"},
+			{"ctrl+p → chart days", "jumlah candle grafik (10–365)"},
 			{"--theme NAMA", "tema awal; lihat --list-themes"},
 			{"--plain / --json", "mode non-TUI"},
 			{"--no-color", "monokrom"},

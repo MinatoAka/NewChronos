@@ -80,6 +80,35 @@ func sym(t *testing.T) market.Symbol {
 	return s
 }
 
+func TestSetChartDaysAffectsNextLoad(t *testing.T) {
+	src := &fakeSource{rows: longRows(400)}
+	l, _ := newTestLoader(t, src)
+
+	l.SetChartDays(30)
+	rep, err := l.Load(context.Background(), sym(t), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Chart == nil || rep.Chart.Days != 30 || len(rep.Chart.Points) != 30 {
+		t.Fatalf("chart harus 30 candle, dapat %+v", rep.Chart)
+	}
+
+	// Load berikutnya memakai cache yang sama; ganti nilai lagi harus tetap
+	// berlaku tanpa fetch ulang.
+	calls := src.calls
+	l.SetChartDays(120)
+	rep, err = l.Load(context.Background(), sym(t), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Chart == nil || rep.Chart.Days != 120 || len(rep.Chart.Points) != 120 {
+		t.Fatalf("chart harus 120 candle, dapat %+v", rep.Chart)
+	}
+	if src.calls != calls {
+		t.Errorf("perubahan chart days tidak boleh memicu fetch ulang: %d -> %d", calls, src.calls)
+	}
+}
+
 func TestLoadFetchThenCache(t *testing.T) {
 	src := &fakeSource{rows: rows()}
 	l, store := newTestLoader(t, src)

@@ -190,6 +190,8 @@ func run(argv []string) int {
 			Loader:     loader,
 			Keys:       cfg.Keys,
 			ConfigPath: *cfgPath,
+			Profile:    cfg.Profile,
+			ChartDays:  cfg.Active().ChartDays,
 			CacheTTL:   cfg.Active().CacheTTL,
 		}
 		if raw != "" {
