@@ -345,7 +345,6 @@ NewChronos/
 │   ├── technical/        # SMA, EMA, cross, S&R, dan seasonality
 │   ├── tui/              # Antarmuka Bubble Tea
 │   └── version/          # Versi rilis aplikasi
-├── docs/blueprint.md     # Blueprint dan keputusan desain
 ├── config.example.json   # Contoh konfigurasi lengkap
 └── README.md
 ```
@@ -362,9 +361,6 @@ go test ./...
 
 Seluruh test berjalan secara offline menggunakan `httptest` dan cache
 sementara. Test tidak membutuhkan API key dan tidak memanggil jaringan nyata.
-
-Rencana milestone dan spesifikasi desain tersedia di
-[`docs/blueprint.md`](docs/blueprint.md).
 
 ## Roadmap
 

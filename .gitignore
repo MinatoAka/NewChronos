@@ -10,3 +10,6 @@ newchronos_*.json
 
 # config lokal (opsional)
 /config.json
+
+# catatan proses pengembangan (lokal saja, jangan ikut di-push)
+/docs/
