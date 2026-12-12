@@ -1119,7 +1119,7 @@ func (m *Model) headerView(w int) string {
 	if m.theme.ASCII {
 		mark = "*"
 	}
-	line := m.theme.Accent.Bold(true).Render(mark+" NewChronos") + m.theme.Muted.Render(" v"+version.Version)
+	line := m.theme.Accent.Bold(true).Render(mark + " NewChronos")
 	// Sakelar tab profil: Crypto (Indodax) dan Stock (IDX/Yahoo).
 	for _, pm := range []market.Market{market.Crypto, market.IDX, market.US} {
 		label := " " + profileLabel(pm) + " "
