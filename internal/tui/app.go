@@ -128,6 +128,13 @@ type Model struct {
 	// profil kembali ke simbol yang sedang dilihat.
 	lastActiveNative map[market.Market]string
 	noPersist        bool
+	// Keadaan sampel sysinfo sidebar (lihat sysinfo.go).
+	stats          sysStats
+	statsPrevProc  uint64
+	statsPrevBusy  uint64
+	statsPrevTotal uint64
+	statsPrevAt    time.Time
+	statsBaseline  bool
 }
 
 const (
@@ -362,6 +369,7 @@ func (m *Model) Init() tea.Cmd {
 			cmds = append(cmds, m.loadTab(i, false))
 		}
 	}
+	cmds = append(cmds, statsTickCmd())
 	return tea.Batch(cmds...)
 }
 
@@ -400,6 +408,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.scrollBy(3)
 		}
 		return m, nil
+	case statsTickMsg:
+		now := time.Now()
+		if m.now != nil {
+			now = m.now()
+		}
+		m.sampleStats(now)
+		return m, statsTickCmd()
 	case leaderExpireMsg:
 		if msg.seq == m.leaderSeq {
 			m.leader = false
@@ -1345,10 +1360,10 @@ func (m *Model) sidebarLines(width, height int) []string {
 	if m.theme.ASCII {
 		credit = "AKa Project(TM)"
 	}
-	footer := []string{
-		m.theme.Muted.Render("v" + version.Version),
+	footer := append(m.sysInfoLines(width),
+		m.theme.Muted.Render("v"+version.Version),
 		m.theme.Muted.Render(credit),
-	}
+	)
 	if height <= 0 {
 		return out
 	}
