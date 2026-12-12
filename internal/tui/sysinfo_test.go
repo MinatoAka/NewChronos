@@ -32,6 +32,13 @@ func TestParseSysinfoSources(t *testing.T) {
 	if !ok || busy != 200 || totalJ != 1000 {
 		t.Errorf("sys jiffies busy=%d total=%d ok=%v, mau 200/1000", busy, totalJ, ok)
 	}
+
+	if bt, ok := parseBtime("cpu  1 2 3\nbtime 1700000000\n"); !ok || bt != 1700000000 {
+		t.Errorf("btime = %d ok %v", bt, ok)
+	}
+	if _, ok := parseBtime("cpu  1 2 3\n"); ok {
+		t.Error("btime kosong tidak boleh ok")
+	}
 }
 
 func TestSysinfoFormats(t *testing.T) {
@@ -66,6 +73,7 @@ func TestSidebarShowsNeofetchMini(t *testing.T) {
 		uptimeSec:  11000,
 		upOK:       true,
 		cpuOK:      true,
+		cpuSysOK:   true,
 		cpuProcPct: 2,
 		cpuSysPct:  11,
 	}
@@ -103,7 +111,8 @@ func TestSampleStatsReadsProc(t *testing.T) {
 	}
 	m.statsPrevBusy -= 10
 	m.statsPrevTotal -= 100
-	m.statsPrevAt = time.Now().Add(-time.Second)
+	m.statsProcPrevAt = time.Now().Add(-time.Second)
+	m.statsSysPrevAt = time.Now().Add(-time.Second)
 	m.sampleStats(time.Now())
 	if !m.stats.cpuOK {
 		t.Errorf("cpuOK harus true setelah sampel kedua: %+v", m.stats)

@@ -33,6 +33,7 @@ type sysStats struct {
 	cpuProcPct float64
 	cpuSysPct  float64
 	cpuOK      bool
+	cpuSysOK   bool
 }
 
 func statsTickCmd() tea.Cmd {
@@ -41,6 +42,9 @@ func statsTickCmd() tea.Cmd {
 
 // sampleStats mengambil sampel baru. CPU% butuh dua sampel: sampel
 // pertama hanya jadi baseline, persennya valid mulai sampel kedua.
+// CPU proses dan sistem disampel terpisah: di Android /proc/stat
+// sering dibatasi SELinux, dan itu tidak boleh membatalkan CPU
+// proses sendiri yang selalu bisa dibaca.
 func (m *Model) sampleStats(now time.Time) {
 	if m.stats.osName == "" {
 		m.stats.osName = osReleaseName()
@@ -50,33 +54,91 @@ func (m *Model) sampleStats(now time.Time) {
 			m.stats.ramUsedMB, m.stats.ramTotalMB, m.stats.ramOK = used, total, true
 		}
 	}
-	if b, err := os.ReadFile("/proc/uptime"); err == nil {
-		if sec, ok := parseUptime(string(b)); ok {
-			m.stats.uptimeSec, m.stats.upOK = sec, true
-		}
+	if sec, ok := uptimeSeconds(now); ok {
+		m.stats.uptimeSec, m.stats.upOK = sec, true
 	}
-	procRaw, procErr := os.ReadFile("/proc/self/stat")
-	sysRaw, sysErr := os.ReadFile("/proc/stat")
-	if procErr == nil && sysErr == nil {
-		jiffies, okP := parseProcJiffies(string(procRaw))
-		busy, total, okS := parseSysJiffies(string(sysRaw))
-		if okP && okS {
-			if m.statsBaseline && !m.statsPrevAt.IsZero() {
-				if elapsed := now.Sub(m.statsPrevAt).Seconds(); elapsed > 0 &&
-					jiffies >= m.statsPrevProc && total > m.statsPrevTotal {
-					m.stats.cpuProcPct = float64(jiffies-m.statsPrevProc) / (elapsed * tickHz) * 100
+
+	// CPU proses sendiri: /proc/self/stat, fallback getrusage.
+	if jiffies, ok := procCPUJiffies(); ok {
+		if m.statsProcBaseline && !m.statsProcPrevAt.IsZero() {
+			if elapsed := now.Sub(m.statsProcPrevAt).Seconds(); elapsed > 0 &&
+				jiffies >= m.statsPrevProc {
+				m.stats.cpuProcPct = float64(jiffies-m.statsPrevProc) / (elapsed * tickHz) * 100
+				m.stats.cpuOK = true
+			}
+		}
+		m.statsPrevProc = jiffies
+		m.statsProcPrevAt = now
+		m.statsProcBaseline = true
+	} else {
+		m.statsProcBaseline = false
+	}
+
+	// CPU sistem: /proc/stat agregat bila terbaca.
+	if b, err := os.ReadFile("/proc/stat"); err == nil {
+		if busy, total, ok := parseSysJiffies(string(b)); ok {
+			if m.statsSysBaseline && !m.statsSysPrevAt.IsZero() {
+				if elapsed := now.Sub(m.statsSysPrevAt).Seconds(); elapsed > 0 &&
+					total > m.statsPrevTotal && busy >= m.statsPrevBusy {
 					m.stats.cpuSysPct = float64(busy-m.statsPrevBusy) /
 						float64(total-m.statsPrevTotal) * 100
-					m.stats.cpuOK = true
+					m.stats.cpuSysOK = true
 				}
 			}
-			m.statsPrevProc, m.statsPrevBusy, m.statsPrevTotal = jiffies, busy, total
-			m.statsPrevAt = now
-			m.statsBaseline = true
+			m.statsPrevBusy, m.statsPrevTotal = busy, total
+			m.statsSysPrevAt = now
+			m.statsSysBaseline = true
 			return
 		}
 	}
-	m.statsBaseline = false
+	m.statsSysBaseline = false
+}
+
+// uptimeSeconds mengambil uptime dengan tiga jalur ala BotIndodax:
+// SYSINFO (paling andal di Android) -> /proc/uptime -> now - btime.
+func uptimeSeconds(now time.Time) (float64, bool) {
+	if sec, ok := sysinfoUptime(); ok {
+		return sec, true
+	}
+	if b, err := os.ReadFile("/proc/uptime"); err == nil {
+		if sec, ok := parseUptime(string(b)); ok && sec > 0 {
+			return sec, true
+		}
+	}
+	if b, err := os.ReadFile("/proc/stat"); err == nil {
+		if btime, ok := parseBtime(string(b)); ok {
+			if sec := now.Unix() - btime; sec > 0 {
+				return float64(sec), true
+			}
+		}
+	}
+	return 0, false
+}
+
+// parseBtime membaca detik boot epoch dari baris "btime" /proc/stat.
+func parseBtime(s string) (int64, bool) {
+	for _, line := range strings.Split(s, "\n") {
+		if strings.HasPrefix(line, "btime ") {
+			fields := strings.Fields(line)
+			if len(fields) >= 2 {
+				v, err := strconv.ParseInt(fields[1], 10, 64)
+				return v, err == nil && v > 0
+			}
+			return 0, false
+		}
+	}
+	return 0, false
+}
+
+// procCPUJiffies membaca utime+stime proses sendiri dari
+// /proc/self/stat; bila gagal, dari getrusage.
+func procCPUJiffies() (uint64, bool) {
+	if b, err := os.ReadFile("/proc/self/stat"); err == nil {
+		if jiffies, ok := parseProcJiffies(string(b)); ok {
+			return jiffies, true
+		}
+	}
+	return rusageJiffies()
 }
 
 // osReleaseName membaca PRETTY_NAME dari /etc/os-release bila ada,
@@ -96,7 +158,11 @@ func osReleaseName() string {
 	if goos != "" {
 		goos = strings.ToUpper(goos[:1]) + goos[1:]
 	}
-	return strings.TrimSpace(goos + " " + runtime.GOARCH)
+	arch := runtime.GOARCH
+	if arch == "arm64" {
+		arch = "aarch64"
+	}
+	return strings.TrimSpace(goos + " " + arch)
 }
 
 func parseMeminfo(s string) (usedMB, totalMB uint64, ok bool) {
@@ -267,7 +333,7 @@ func (m *Model) sysInfoLines(width int) []string {
 	}
 	if s.cpuOK {
 		line := label("CPU") + strconv.Itoa(int(s.cpuProcPct+0.5)) + "% proc"
-		if s.cpuSysPct >= 0 {
+		if s.cpuSysOK {
 			line += " · " + strconv.Itoa(int(s.cpuSysPct+0.5)) + "% sys"
 		}
 		out = append(out, line)

@@ -128,13 +128,17 @@ type Model struct {
 	// profil kembali ke simbol yang sedang dilihat.
 	lastActiveNative map[market.Market]string
 	noPersist        bool
-	// Keadaan sampel sysinfo sidebar (lihat sysinfo.go).
-	stats          sysStats
-	statsPrevProc  uint64
-	statsPrevBusy  uint64
-	statsPrevTotal uint64
-	statsPrevAt    time.Time
-	statsBaseline  bool
+	// Keadaan sampel sysinfo sidebar (lihat sysinfo.go). Baseline CPU
+	// proses dan sistem dipisah supaya yang satu gagal tidak
+	// membatalkan yang lain.
+	stats             sysStats
+	statsPrevProc     uint64
+	statsPrevBusy     uint64
+	statsPrevTotal    uint64
+	statsProcPrevAt   time.Time
+	statsSysPrevAt    time.Time
+	statsProcBaseline bool
+	statsSysBaseline  bool
 }
 
 const (
