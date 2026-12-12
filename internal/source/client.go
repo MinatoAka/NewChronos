@@ -1,16 +1,117 @@
 package source
 
 import (
+	"fmt"
+	"net/http"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/MinatoAka/myhttp"
 	"github.com/MinatoAka/myhttp/browser"
 )
 
-// browserUA adalah User-Agent normal ala browser. Dipakai apa adanya
-// oleh transport myhttp supaya request terlihat seperti trafik web
-// biasa, bukan UA khusus aplikasi.
-const browserUA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+// chromeMajor adalah versi mayor Chrome yang dipakai semua UA.
+// Dinormalkan ke rilis stabil terkini (159, 8 Des 2026) per platform
+// — jangan pakai 142.0.0.0 bawaan preset library yang sudah tertinggal
+// dan build-nya nol semua. Perbarui angka ini bersama rilis Chrome.
+const chromeMajor = "159"
+
+// chromeVersionFor mengembalikan versi Chrome lengkap untuk platform
+// tertentu sesuai build stabil resminya.
+func chromeVersionFor(goos string) string {
+	switch goos {
+	case "android":
+		return chromeMajor + ".0.8154.80"
+	case "windows", "darwin":
+		return chromeMajor + ".0.8154.59"
+	default: // linux dan OS lain memakai build Linux.
+		return chromeMajor + ".0.8154.58"
+	}
+}
+
+// normalizeChromeVersion mengganti token versi setelah "Chrome/" pada
+// UA dengan versi stabil untuk platform-nya. UA tanpa token Chrome
+// (Safari iOS) dibiarkan apa adanya.
+func normalizeChromeVersion(ua, goos string) string {
+	i := strings.Index(ua, "Chrome/")
+	if i < 0 {
+		return ua
+	}
+	start := i + len("Chrome/")
+	version := chromeVersionFor(goos)
+	if end := strings.IndexByte(ua[start:], ' '); end >= 0 {
+		return ua[:start] + version + ua[start+end:]
+	}
+	return ua[:start] + version
+}
+
+// browserUAFor memilih User-Agent browser mengikuti platform tempat
+// aplikasi berjalan, bukan satu UA generik untuk semua OS: Android
+// (Termux) memakai profil AndroidChrome, iOS memakai SafariIOS, dan
+// desktop memakai Chrome ala OS-nya. Bagian platform pada UA Chrome
+// desktop ditukar dari preset Windows, lalu token versinya
+// dinormalkan ke build stabil terkini (normalizeChromeVersion).
+func browserUAFor(goos string) string {
+	switch goos {
+	case "android":
+		return normalizeChromeVersion(browser.AndroidChrome.UserAgent, goos)
+	case "ios":
+		return browser.SafariIOS.UserAgent
+	case "windows":
+		return normalizeChromeVersion(browser.ChromeDesktop.UserAgent, goos)
+	case "darwin":
+		return normalizeChromeVersion(strings.Replace(browser.ChromeDesktop.UserAgent,
+			"(Windows NT 10.0; Win64; x64)", "(Macintosh; Intel Mac OS X 10_15_7)", 1), goos)
+	default: // linux dan OS lain: tampil sebagai Chrome Linux.
+		return normalizeChromeVersion(strings.Replace(browser.ChromeDesktop.UserAgent,
+			"(Windows NT 10.0; Win64; x64)", "(X11; Linux x86_64)", 1), goos)
+	}
+}
+
+// currentBrowserUA adalah User-Agent untuk platform saat ini.
+func currentBrowserUA() string { return browserUAFor(runtime.GOOS) }
+
+// yahooProfileFor memilih profile browser Yahoo mengikuti platform:
+// profil Android/Safari apa adanya dari myhttp, atau ChromeDesktop
+// dengan token platform dan Sec-CH-UA-Platform yang disesuaikan
+// OS-nya. Accept selalu application/json karena endpoint chart
+// membalas JSON, bukan HTML.
+func yahooProfileFor(goos string) browser.Profile {
+	var p browser.Profile
+	platform := ""
+	switch goos {
+	case "android":
+		p = browser.AndroidChrome
+	case "ios":
+		p = browser.SafariIOS
+	case "windows":
+		p = browser.ChromeDesktop
+	case "darwin":
+		p = browser.ChromeDesktop
+		platform = `"macOS"`
+	default:
+		p = browser.ChromeDesktop
+		platform = `"Linux"`
+	}
+	p.UserAgent = browserUAFor(goos)
+	p.Headers = p.Headers.Clone()
+	if p.Headers == nil {
+		p.Headers = make(http.Header)
+	}
+	if platform != "" {
+		p.Headers.Set("Sec-CH-UA-Platform", platform)
+	}
+	// Samakan versi mayor di Client Hints dengan UA yang sudah
+	// dinormalkan (profile Safari iOS tidak punya header ini).
+	if p.Headers.Get("Sec-CH-UA") != "" {
+		p.Headers.Set("Sec-CH-UA", fmt.Sprintf(
+			`"Chromium";v="%s", "Google Chrome";v="%s", "Not_A Brand";v="99"`,
+			chromeMajor, chromeMajor))
+	}
+	p.Headers.Set("Accept", "application/json")
+	return p
+}
 
 // newSourceClient membuat HTTP client bersama untuk adapter sumber
 // berbasis transport myhttp (github.com/MinatoAka/myhttp). Retry
@@ -25,7 +126,7 @@ func newSourceClient(timeout time.Duration) *myhttp.Client {
 	return myhttp.New(
 		myhttp.WithTimeout(timeout),
 		myhttp.WithRetry(3, 500*time.Millisecond),
-		myhttp.WithUserAgent(browserUA),
+		myhttp.WithUserAgent(currentBrowserUA()),
 	)
 }
 
@@ -41,21 +142,17 @@ func httpClientFor(c *myhttp.Client) *myhttp.Client {
 }
 
 // newYahooBrowser membuat mode browser myhttp khusus Yahoo:
-// profile ChromeDesktop (UA + Client Hints konsisten) dan satu
-// session yang cookie-nya persisten antar-request lewat jar di
-// client myhttp di bawahnya. Retry tetap dari transport myhttp;
-// Accept profile ditimpa ke application/json karena endpoint
-// chart memang membalas JSON, bukan HTML.
+// profile mengikuti platform jalan (UA + Client Hints konsisten,
+// lihat yahooProfileFor) dan satu session yang cookie-nya
+// persisten antar-request lewat jar di client myhttp di bawahnya.
+// Retry tetap dari transport myhttp.
 func newYahooBrowser(timeout time.Duration) *browser.Browser {
 	if timeout <= 0 {
 		timeout = 20 * time.Second
 	}
 	sess := browser.NewSession()
-	profile := browser.ChromeDesktop
-	profile.Headers = profile.Headers.Clone()
-	profile.Headers.Set("Accept", "application/json")
 	return browser.New(
-		browser.WithProfile(profile),
+		browser.WithProfile(yahooProfileFor(runtime.GOOS)),
 		browser.WithSession(sess),
 		browser.WithClient(myhttp.New(
 			myhttp.WithTimeout(timeout),

@@ -24,7 +24,7 @@ func TestIndodaxCandles(t *testing.T) {
 	var gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotQuery = r.URL.RawQuery
-		if ua := r.Header.Get("User-Agent"); ua != browserUA {
+		if ua := r.Header.Get("User-Agent"); ua != currentBrowserUA() {
 			t.Errorf("User-Agent = %q", ua)
 		}
 		w.Header().Set("Content-Type", "application/json")

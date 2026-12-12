@@ -326,10 +326,13 @@ menyimpannya di `cache.json`:
 
 - Kripto: Indodax melalui endpoint chart `tradingview/history_v2?tf=1D`.
 - Transport HTTP kedua sumber memakai [`myhttp`](https://github.com/MinatoAka/myhttp)
-  dengan User-Agent browser Chrome normal; retry error jaringan, HTTP 429,
-  dan 5xx ditangani transport tersebut. Khusus Yahoo, request lewat mode
-  browser myhttp (`myhttp/browser`): profile ChromeDesktop lengkap dengan
-  Client Hints dan session cookie yang persisten antar-request.
+  dengan User-Agent browser yang mengikuti platform tempat aplikasi
+  berjalan (Android di Termux, Linux/Windows/Mac, iOS), versinya
+  dinormalkan ke build Chrome stabil terkini per platform; retry error
+  jaringan, HTTP 429, dan 5xx ditangani transport tersebut. Khusus
+  Yahoo, request lewat mode browser myhttp (`myhttp/browser`): profile
+  browser sesuai platform lengkap dengan Client Hints dan session
+  cookie yang persisten antar-request.
 - Saham IDX/US dan ticker Yahoo lain: Yahoo Finance tanpa API key
   (`v8/finance/chart`), dengan adjusted close supaya split dan dividen tidak
   memutus grafik. Host `query2` dicoba otomatis bila `query1` menolak

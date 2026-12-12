@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MinatoAka/myhttp/browser"
-
 	"github.com/MinatoAka/NewChronos/internal/market"
 )
 
@@ -28,11 +26,13 @@ func TestYahooCandles(t *testing.T) {
 	var gotPath, gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
-		if ua := r.Header.Get("User-Agent"); ua != browser.ChromeDesktop.UserAgent {
+		ua := r.Header.Get("User-Agent")
+		if ua != currentBrowserUA() {
 			t.Errorf("User-Agent = %q", ua)
 		}
-		if r.Header.Get("Sec-CH-UA") == "" {
-			t.Error("header Sec-CH-UA dari profile ChromeDesktop tidak terkirim")
+		// Profile Chrome mengirim Client Hints; Safari iOS tidak.
+		if strings.Contains(ua, "Chrome/") && r.Header.Get("Sec-CH-UA") == "" {
+			t.Error("header Sec-CH-UA dari profile browser tidak terkirim")
 		}
 		if accept := r.Header.Get("Accept"); accept != "application/json" {
 			t.Errorf("Accept = %q", accept)
