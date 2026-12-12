@@ -330,7 +330,7 @@ menyimpannya di `cache.json`:
   berjalan (Android di Termux, Linux/Windows/Mac, iOS), versinya
   dinormalkan ke build Chrome stabil terkini per platform; retry error
   jaringan, HTTP 429, dan 5xx ditangani transport tersebut. Resolusi DNS
-  juga lewat transport yang sama: DoH (Quad9) default menyala, dengan
+  juga lewat transport yang sama: DoH (Cloudflare) default menyala, dengan
   fallback ke resolver sistem bila DoH gagal atau diblokir jaringan.
   Khusus Yahoo, request lewat mode browser myhttp (`myhttp/browser`): profile
   browser sesuai platform lengkap dengan Client Hints dan session

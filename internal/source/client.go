@@ -113,15 +113,20 @@ func yahooProfileFor(goos string) browser.Profile {
 	return p
 }
 
-// secureDNSOptions mengaktifkan DNS over HTTPS dari myhttp
-// (provider default Quad9 untuk string kosong) dengan fallback ke
-// resolver sistem bila DoH gagal atau diblokir jaringan. Default
-// menyala untuk semua client sumber, bukan opt-in. Fallback
-// sengaja menyala: endpoint chart bersifat publik tanpa kredensial,
-// jadi aplikasi tidak boleh macet hanya karena ISP memblokir DoH.
-// Host berupa IP literal tetap dial langsung tanpa query DoH.
+// dohEndpoint adalah provider DNS over HTTPS yang dipakai client
+// sumber. Cloudflare dipilih ketimbang default Quad9 bawaan myhttp
+// karena jaringan anycast-nya biasanya menjawab lebih cepat.
+const dohEndpoint = "https://cloudflare-dns.com/dns-query"
+
+// secureDNSOptions mengaktifkan DNS over HTTPS dari myhttp ke
+// dohEndpoint dengan fallback ke resolver sistem bila DoH gagal
+// atau diblokir jaringan. Default menyala untuk semua client
+// sumber, bukan opt-in. Fallback sengaja menyala: endpoint chart
+// bersifat publik tanpa kredensial, jadi aplikasi tidak boleh
+// macet hanya karena ISP memblokir DoH. Host berupa IP literal
+// tetap dial langsung tanpa query DoH.
 var secureDNSOptions = []myhttp.Option{
-	myhttp.WithDNS(""),
+	myhttp.WithDNS(dohEndpoint),
 	myhttp.WithDNSFallback(true),
 }
 
