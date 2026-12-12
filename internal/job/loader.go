@@ -24,10 +24,13 @@ const CacheMaxAge = 7 * 24 * time.Hour
 
 // Loader mengambil laporan untuk satu simbol.
 type Loader struct {
-	src     source.Source
-	store   *cache.Store
-	profile config.Profile
-	history time.Duration
+	src      source.Source
+	sources  map[market.Market]source.Source
+	store    *cache.Store
+	profile  config.Profile
+	profiles map[string]config.Profile
+	market   market.Market
+	history  time.Duration
 
 	// Now bisa diganti di tes.
 	Now func() time.Time
@@ -36,12 +39,61 @@ type Loader struct {
 // NewLoader membangun loader dari sumber, cache, dan profil aktif.
 func NewLoader(src source.Source, store *cache.Store, cfg *config.Config) *Loader {
 	return &Loader{
-		src:     src,
-		store:   store,
-		profile: cfg.Active(),
-		history: time.Duration(cfg.HistoryDays) * 24 * time.Hour,
-		Now:     time.Now,
+		src:      src,
+		store:    store,
+		profile:  cfg.Active(),
+		profiles: cfg.Profiles,
+		market:   cfg.Market,
+		history:  time.Duration(cfg.HistoryDays) * 24 * time.Hour,
+		Now:      time.Now,
 	}
+}
+
+// NewMultiLoader membangun loader yang memilih sumber (dan profil bawaan)
+// berdasarkan pasar simbolnya, supaya satu sesi TUI bisa memuat tab kripto
+// dan saham IDX sekaligus. Pasar utama sesi tetap dari cfg.
+func NewMultiLoader(sources map[market.Market]source.Source, store *cache.Store, cfg *config.Config) *Loader {
+	l := NewLoader(nil, store, cfg)
+	l.sources = make(map[market.Market]source.Source, len(sources))
+	for m, s := range sources {
+		l.sources[m] = s
+	}
+	if s := l.sourceFor(cfg.Market); s != nil {
+		l.src = s
+	} else if s := l.sourceFor(market.Crypto); s != nil {
+		l.src = s
+	} else if s := l.sourceFor(market.IDX); s != nil {
+		l.src = s
+	}
+	return l
+}
+
+// sourceFor memilih sumber untuk satu pasar; tanpa entri peta, sumber primer
+// dipakai (perilaku NewLoader lama).
+func (l *Loader) sourceFor(m market.Market) source.Source {
+	if l.sources != nil {
+		if s := l.sources[m]; s != nil {
+			return s
+		}
+	}
+	return l.src
+}
+
+// profileFor memilih profil hitungan untuk satu simbol. Tab lintas pasar
+// memakai profil bawaan pasarnya (stock untuk IDX, crypto untuk kripto)
+// kalau profil primer adalah bawaan pasar lawan; profil kustom dipertahankan.
+func (l *Loader) profileFor(sym market.Symbol) config.Profile {
+	switch {
+	case l.profile.Name == "crypto" && sym.Market == market.IDX:
+		if p, ok := l.profiles["stock"]; ok {
+			return p
+		}
+	case l.profile.Name == "stock" && sym.Market == market.Crypto:
+		if p, ok := l.profiles["crypto"]; ok {
+			return p
+		}
+	}
+	return l.profile
 }
 
 // Profile mengembalikan profil yang dipakai loader.
@@ -49,7 +101,13 @@ func (l *Loader) Profile() config.Profile { return l.profile }
 
 // SetChartDays mengganti jumlah candle grafik untuk load berikutnya. Profil
 // disalin per nilai, jadi perubahan tidak menyentuh config asli di disk.
-func (l *Loader) SetChartDays(days int) { l.profile.ChartDays = days }
+func (l *Loader) SetChartDays(days int) {
+	l.profile.ChartDays = days
+	for name, p := range l.profiles {
+		p.ChartDays = days
+		l.profiles[name] = p
+	}
+}
 
 func (l *Loader) now() time.Time {
 	if l.Now != nil {
@@ -67,19 +125,21 @@ func Key(src source.Source, sym market.Symbol) string {
 // gagal dan ada cache lama, cache itu dipakai dengan catatan stale.
 func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (report.Report, error) {
 	now := l.now()
-	key := Key(l.src, sym)
+	src := l.sourceFor(sym.Market)
+	prof := l.profileFor(sym)
+	key := Key(src, sym)
 
 	var cached *cache.Entry
 	if l.store != nil {
 		cached, _ = l.store.Get(key)
 		if cached != nil && len(cached.Candles) > 0 && !force &&
-			cache.Fresh(cached, l.profile.CacheTTL, now) {
-			return l.fromEntry(sym, cached, now, ""), nil
+			cache.Fresh(cached, prof.CacheTTL, now) {
+			return l.fromEntry(sym, prof, cached, now, ""), nil
 		}
 	}
 
 	from := now.Add(-l.history)
-	rows, err := l.src.Candles(ctx, source.Request{Symbol: sym, From: from, To: now})
+	rows, err := src.Candles(ctx, source.Request{Symbol: sym, From: from, To: now})
 	if err != nil {
 		if cached != nil && len(cached.Candles) > 0 {
 			age := now.Sub(cached.FetchedAt)
@@ -87,7 +147,7 @@ func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (repor
 				age = 0
 			}
 			note := fmt.Sprintf("⚠ sumber gagal (%v) — memakai cache %s lalu", err, report.FormatDuration(age))
-			return l.fromEntry(sym, cached, now, note), nil
+			return l.fromEntry(sym, prof, cached, now, note), nil
 		}
 		return report.Report{}, fmt.Errorf("gagal ambil data %s: %w", sym.String(), err)
 	}
@@ -96,12 +156,12 @@ func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (repor
 	}
 
 	entry := &cache.Entry{
-		Source:    l.src.ID(),
+		Source:    src.ID(),
 		Symbol:    sym.Native,
 		Market:    string(sym.Market),
 		FetchedAt: now,
 		LastDate:  rows[len(rows)-1].Date,
-		Adjusted:  l.src.Adjusted(),
+		Adjusted:  src.Adjusted(),
 		Candles:   make([]cache.Candle, len(rows)),
 	}
 	for i, c := range rows {
@@ -121,10 +181,10 @@ func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (repor
 		}
 	}
 
-	return l.fromEntry(sym, entry, now, warn), nil
+	return l.fromEntry(sym, prof, entry, now, warn), nil
 }
 
-func (l *Loader) fromEntry(sym market.Symbol, e *cache.Entry, now time.Time, warn string) report.Report {
+func (l *Loader) fromEntry(sym market.Symbol, prof config.Profile, e *cache.Entry, now time.Time, warn string) report.Report {
 	rows := make([]chronoscalc.Candle, 0, len(e.Candles))
 	for _, c := range e.Candles {
 		rows = append(rows, chronoscalc.Candle{
@@ -138,12 +198,14 @@ func (l *Loader) fromEntry(sym market.Symbol, e *cache.Entry, now time.Time, war
 	}
 	srcID := e.Source
 	if srcID == "" {
-		srcID = l.src.ID()
+		if s := l.sourceFor(sym.Market); s != nil {
+			srcID = s.ID()
+		}
 	}
-	return l.build(sym, srcID, e.Adjusted, rows, age, warn)
+	return l.build(sym, prof, srcID, e.Adjusted, rows, age, warn)
 }
 
-func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []chronoscalc.Candle, age time.Duration, warn string) report.Report {
+func (l *Loader) build(sym market.Symbol, prof config.Profile, srcID string, adjusted bool, rows []chronoscalc.Candle, age time.Duration, warn string) report.Report {
 	last := rows[len(rows)-1]
 	change := 0.0
 	if len(rows) > 1 && rows[len(rows)-2].Close > 0 {
@@ -167,14 +229,14 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 
 	// Indikator dihitung dari candle yang sama; blok yang gagal tetap n/a.
 	ta := technical.Analyze(rows, technical.Params{
-		SMAPeriods:            l.profile.SMA,
-		EMAFast:               l.profile.EMAFast,
-		EMASlow:               l.profile.EMASlow,
-		SRWeeks:               l.profile.SRWeeks,
-		SRTolerancePct:        l.profile.SRTolerancePct,
-		SRClusterTolerancePct: l.profile.SRClusterTolerancePct,
-		ChartDays:             l.profile.ChartDays,
-		SeasonYears:           l.profile.SeasonYears,
+		SMAPeriods:            prof.SMA,
+		EMAFast:               prof.EMAFast,
+		EMASlow:               prof.EMASlow,
+		SRWeeks:               prof.SRWeeks,
+		SRTolerancePct:        prof.SRTolerancePct,
+		SRClusterTolerancePct: prof.SRClusterTolerancePct,
+		ChartDays:             prof.ChartDays,
+		SeasonYears:           prof.SeasonYears,
 	})
 	for _, reason := range []struct{ label, text string }{
 		{"SMA", ta.Reason.SMA},
@@ -189,10 +251,10 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 		}
 	}
 	if ta.SR != nil {
-		if ta.SR.Weeks < l.profile.SRWeeks {
+		if ta.SR.Weeks < prof.SRWeeks {
 			notes = append(notes, fmt.Sprintf(
 				"S&R: hanya tersedia %d dari %d minggu yang diminta profil",
-				ta.SR.Weeks, l.profile.SRWeeks,
+				ta.SR.Weeks, prof.SRWeeks,
 			))
 		}
 		if r, s := countLevels(ta.SR.Levels); r < 2 || s < 2 {
@@ -206,7 +268,7 @@ func (l *Loader) build(sym market.Symbol, srcID string, adjusted bool, rows []ch
 	return report.Report{
 		Symbol:       sym,
 		Source:       srcID,
-		Profile:      profileLabel(l.profile),
+		Profile:      profileLabel(prof),
 		AsOf:         asOf,
 		Close:        last.Close,
 		ChangePct:    change,

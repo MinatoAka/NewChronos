@@ -23,10 +23,17 @@ type fakeSource struct {
 	calls int
 	rows  []chronoscalc.Candle
 	err   error
+	id    string
+	adj   bool
 }
 
-func (f *fakeSource) ID() string     { return "fake" }
-func (f *fakeSource) Adjusted() bool { return false }
+func (f *fakeSource) ID() string {
+	if f.id != "" {
+		return f.id
+	}
+	return "fake"
+}
+func (f *fakeSource) Adjusted() bool { return f.adj }
 func (f *fakeSource) Candles(ctx context.Context, req source.Request) ([]chronoscalc.Candle, error) {
 	f.calls++
 	if f.err != nil {
@@ -229,5 +236,51 @@ func TestLoadWithIndicators(t *testing.T) {
 	}
 	if !strings.Contains(rep.Profile, "ema 20/50") {
 		t.Errorf("profil = %q", rep.Profile)
+	}
+}
+
+func TestMultiLoaderRoutesByMarketAndProfile(t *testing.T) {
+	cfg := config.Default() // sesi kripto, profil primer crypto
+	cfg.CachePath = filepath.Join(t.TempDir(), "cache.json")
+	store, err := cache.Open(cfg.CachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cryptoSrc := &fakeSource{id: "indodax", rows: rows()}
+	idxSrc := &fakeSource{id: "yahoo", adj: true, rows: rows()}
+	l := NewMultiLoader(map[market.Market]source.Source{
+		market.Crypto: cryptoSrc,
+		market.IDX:    idxSrc,
+	}, store, cfg)
+	l.Now = func() time.Time { return fixedNow }
+	l.SetChartDays(30)
+
+	bbca, err := market.ParseFor(market.IDX, "BBCA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := l.Load(context.Background(), bbca, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Source != "yahoo" || !rep.Adjusted {
+		t.Errorf("tab saham harus dari yahoo adjusted: source=%q adjusted=%v", rep.Source, rep.Adjusted)
+	}
+	if !strings.Contains(rep.Profile, "stock") {
+		t.Errorf("tab saham harus profil stock, dapat %q", rep.Profile)
+	}
+	if idxSrc.calls != 1 || cryptoSrc.calls != 0 {
+		t.Errorf("routing sumber salah: idx calls=%d crypto calls=%d", idxSrc.calls, cryptoSrc.calls)
+	}
+
+	rep, err = l.Load(context.Background(), sym(t), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Source != "indodax" || rep.Adjusted {
+		t.Errorf("tab kripto harus dari indodax: source=%q adjusted=%v", rep.Source, rep.Adjusted)
+	}
+	if !strings.Contains(rep.Profile, "crypto") {
+		t.Errorf("tab kripto harus profil crypto, dapat %q", rep.Profile)
 	}
 }

@@ -168,11 +168,11 @@ func newPrompt(mkt market.Market) promptState {
 	in.CharLimit = 24
 	in.Width = 30
 
-	desc := "Simbol kripto IDR/USDT. Contoh: BTC, eth/idr, btc/usdt"
+	desc := "Kripto: BTC, eth/idr · saham IDX: BBCA.JK"
 	switch mkt {
 	case market.IDX:
 		in.Placeholder = "BBCA, bbca.jk, tlkm"
-		desc = "Saham IDX. Contoh: BBCA, bbca.jk, TLKM:JKT"
+		desc = "Saham IDX: BBCA, bbca.jk · kripto: BTC/USDT"
 	}
 	return promptState{label: "Buka simbol", description: desc, input: in}
 }
@@ -216,7 +216,7 @@ func (p *promptState) view(t Theme, areaW, areaH int) string {
 
 	desc := p.description
 	if desc == "" {
-		desc = "Simbol kripto IDR/USDT. Contoh: BTC, eth/idr, btc/usdt"
+		desc = "Kripto: BTC, eth/idr · saham IDX: BBCA.JK"
 	}
 	hint := p.hint
 	if hint == "" {

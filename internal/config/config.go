@@ -148,16 +148,35 @@ func Load(path string) (*Config, error) {
 		}
 	}
 
+	cfg.normalizeProfileForMarket()
+
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	return cfg, nil
 }
 
+// normalizeProfileForMarket membetulkan profil bawaan lawan pasar yang sering
+// tertinggal saat config lama ditambah field market (mis. market=idx tapi
+// profile masih "crypto"). Profil kustom dengan nama lain tidak disentuh.
+func (c *Config) normalizeProfileForMarket() {
+	switch c.Market {
+	case market.IDX:
+		if c.Profile == "crypto" {
+			c.Profile = "stock"
+		}
+	case market.Crypto:
+		if c.Profile == "stock" {
+			c.Profile = "crypto"
+		}
+	}
+}
+
 // UseMarket mengganti pasar untuk sesi ini saja. Default profil dan simbol
 // ikut disesuaikan supaya `--market idx` langsung berguna tanpa config.
 func (c *Config) UseMarket(m market.Market) {
 	if c.Market == m {
+		c.normalizeProfileForMarket()
 		return
 	}
 	c.Market = m

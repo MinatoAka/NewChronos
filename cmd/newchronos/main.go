@@ -161,14 +161,12 @@ func run(argv []string) int {
 	for _, w := range store.Warnings() {
 		fmt.Fprintln(os.Stderr, "newchronos:", w)
 	}
-	var src source.Source
-	switch cfg.Market {
-	case market.IDX:
-		src = source.NewYahoo(cfg.HTTPTimeout)
-	default:
-		src = source.NewIndodax(cfg.HTTPTimeout)
-	}
-	loader := job.NewLoader(src, store, cfg)
+	// Loader memilih sumber per simbol: kripto selalu Indodax, saham IDX
+	// selalu Yahoo. Jadi TUI kripto tetap bisa membuka tab BBCA.JK.
+	loader := job.NewMultiLoader(map[market.Market]source.Source{
+		market.Crypto: source.NewIndodax(cfg.HTTPTimeout),
+		market.IDX:    source.NewYahoo(cfg.HTTPTimeout),
+	}, store, cfg)
 
 	switch mode {
 	case "json":
@@ -225,7 +223,11 @@ func run(argv []string) int {
 			Profile:    cfg.Profile,
 			ChartDays:  cfg.Active().ChartDays,
 			CacheTTL:   cfg.Active().CacheTTL,
-			NoPersist:  !persistSymbols,
+			CacheTTLs: map[market.Market]time.Duration{
+				market.Crypto: cfg.Profiles["crypto"].CacheTTL,
+				market.IDX:    cfg.Profiles["stock"].CacheTTL,
+			},
+			NoPersist: !persistSymbols,
 		}
 		if raw != "" {
 			sym, err := market.ParseFor(cfg.Market, raw)

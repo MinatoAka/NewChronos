@@ -202,7 +202,10 @@ Dua pengaturan juga dapat diubah langsung dari TUI lewat `ctrl+p`:
 Simbol yang dibuka lewat `ctrl+x` lalu `n` juga otomatis ditambahkan ke daftar
 `symbols` di `config.json` (tanpa duplikat). Menutup tab lewat `ctrl+x` lalu
 `w` menghapus simbol tersebut dari daftar, sehingga isi `symbols` selalu sama
-dengan tab yang terbuka. Tab terakhir tidak bisa ditutup.
+dengan tab yang terbuka. Tab terakhir tidak bisa ditutup. Simbol lintas pasar
+yang ditulis eksplisit (`BBCA.JK` di sesi kripto, `BTC/USDT` di sesi saham)
+tetap dibuka dengan sumber dan profil pasarnya, tetapi hanya untuk sesi itu
+saja — tidak ikut ditulis ke `symbols`.
 
 ## Konfigurasi
 

@@ -52,6 +52,32 @@ func TestLoadIdxExplicitSymbols(t *testing.T) {
 	}
 }
 
+func TestLoadIdxMixedProfileNormalizes(t *testing.T) {
+	// Config lama kripto yang hanya ditambah market=idx: profil bawaan lawan
+	// pasar harus diganti stock, bukan tertukar kripto.
+	path := writeMarketConfig(t, `{"market": "idx", "profile": "crypto", "symbols": ["BBCA.JK"]}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Profile != "stock" {
+		t.Errorf("profil = %q, mau stock", cfg.Profile)
+	}
+	if cfg.Active().CacheTTL != cfg.Profiles["stock"].CacheTTL {
+		t.Error("profil aktif harus stock")
+	}
+}
+
+func TestUseMarketSameMarketNormalizesProfile(t *testing.T) {
+	cfg := Default()
+	cfg.Market = market.IDX
+	cfg.Profile = "crypto"
+	cfg.UseMarket(market.IDX)
+	if cfg.Profile != "stock" {
+		t.Errorf("profil = %q, mau stock", cfg.Profile)
+	}
+}
+
 func TestLoadIdxRejectsCryptoSymbol(t *testing.T) {
 	path := writeMarketConfig(t, `{"market": "idx", "symbols": ["BTC/IDR"]}`)
 	if _, err := Load(path); err == nil {

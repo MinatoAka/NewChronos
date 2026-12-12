@@ -64,14 +64,23 @@ func TestIdxOpenSymbolPersistsCanonical(t *testing.T) {
 	}
 }
 
-func TestCryptoPromptRejectsIdxSymbol(t *testing.T) {
+func TestCryptoPromptOpensIdxSymbolSessionOnly(t *testing.T) {
+	path := writeConfig(t, `{
+  "symbols": ["BTC/IDR"],
+  "profile": "crypto"
+}`)
 	m := New(Options{
-		NoColor: true,
-		Symbols: []string{"BTC/IDR"},
-		Now:     func() time.Time { return fixed },
+		NoColor:    true,
+		Symbols:    []string{"BTC/IDR"},
+		ConfigPath: path,
+		Profile:    "crypto",
+		Now:        func() time.Time { return fixed },
 	})
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	before := len(m.tabs)
+
+	if !strings.Contains(m.prompt.description, "BBCA.JK") {
+		t.Errorf("deskripsi prompt kripto harus mencontohkan saham bersufiks: %q", m.prompt.description)
+	}
 
 	m.prompt.show()
 	for _, r := range "bbca.jk" {
@@ -79,11 +88,44 @@ func TestCryptoPromptRejectsIdxSymbol(t *testing.T) {
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
-	if len(m.tabs) != before {
-		t.Fatalf("simbol IDX tidak boleh membuka tab di sesi kripto: %+v", m.tabs)
+	if len(m.tabs) != 2 || m.tabs[1].sym.Market != market.IDX || m.tabs[1].sym.Native != "BBCA.JK" {
+		t.Fatalf("tab saham eksplisit harus terbuka di sesi kripto: %+v", m.tabs)
 	}
-	if !m.flashErr || !strings.Contains(m.flash, "--market idx") {
-		t.Errorf("flash = %q err=%v", m.flash, m.flashErr)
+
+	// Tab lintas pasar tidak ditulis ke config kripto.
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
+		t.Errorf("symbols config kripto tercampur saham: %q", got)
+	}
+
+	// Menutupnya juga tidak menyentuh config.
+	m.active = 1
+	m.closeTab()
+	cfg, err = config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
+		t.Errorf("symbols setelah tutup tab saham: %q", got)
+	}
+}
+
+func TestStaleUsesMarketTTL(t *testing.T) {
+	ttls := map[market.Market]time.Duration{market.Crypto: 5 * time.Minute, market.IDX: time.Hour}
+
+	idx := New(Options{NoColor: true, Market: market.IDX, Symbols: []string{"BBCA.JK"}, CacheTTL: 5 * time.Minute, CacheTTLs: ttls, Now: func() time.Time { return fixed }})
+	idx.tabs[0].rep.CacheAge = 9 * time.Minute
+	if idx.isStale(idx.activeTab()) {
+		t.Error("tab saham umur 9m tidak boleh stale dengan TTL stock 60m")
+	}
+
+	crypto := New(Options{NoColor: true, Symbols: []string{"BTC/IDR"}, CacheTTL: 5 * time.Minute, CacheTTLs: ttls, Now: func() time.Time { return fixed }})
+	crypto.tabs[0].rep.CacheAge = 9 * time.Minute
+	if !crypto.isStale(crypto.activeTab()) {
+		t.Error("tab kripto umur 9m harus stale dengan TTL crypto 5m")
 	}
 }
 

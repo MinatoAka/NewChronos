@@ -64,6 +64,8 @@ type Options struct {
 	// CacheTTL dipakai untuk menandai data stale (CacheAge > TTL).
 	// Nol berarti deteksi stale dimatikan.
 	CacheTTL time.Duration
+	// CacheTTLs menimpa TTL per pasar untuk deteksi stale tab lintas pasar.
+	CacheTTLs map[market.Market]time.Duration
 	// Market menentukan parser simbol (crypto/idx). Kosong berarti crypto.
 	Market market.Market
 	// NoPersist mematikan penulisan daftar simbol ke config.json (dipakai
@@ -113,6 +115,7 @@ type Model struct {
 	profileName   string
 	chartDays     int
 	cacheTTL      time.Duration
+	cacheTTLs     map[market.Market]time.Duration
 	market        market.Market
 	noPersist     bool
 }
@@ -170,6 +173,7 @@ func New(opts Options) *Model {
 		profileName: opts.Profile,
 		chartDays:   opts.ChartDays,
 		cacheTTL:    opts.CacheTTL,
+		cacheTTLs:   opts.CacheTTLs,
 		market:      mkt,
 		noPersist:   opts.NoPersist,
 	}
@@ -405,6 +409,21 @@ func (m *Model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// parsePromptSymbol menafsirkan input form "Buka simbol". Bentuk eksplisit
+// selalu menang lintas pasar (BBCA.JK di sesi kripto, BTC/USDT di sesi saham);
+// ticker polos mengikuti pasar sesi.
+func parsePromptSymbol(session market.Market, raw string) (market.Symbol, error) {
+	v := strings.ToUpper(strings.TrimSpace(raw))
+	v = strings.ReplaceAll(v, " ", "")
+	if market.LooksIDX(v) {
+		return market.ParseFor(market.IDX, v)
+	}
+	if strings.Contains(v, "/") || strings.HasSuffix(v, market.QuoteUSDT) || strings.HasSuffix(v, market.QuoteIDR) {
+		return market.ParseFor(market.Crypto, v)
+	}
+	return market.ParseFor(session, raw)
+}
+
 func (m *Model) updatePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
@@ -416,12 +435,9 @@ func (m *Model) updatePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if raw == "" {
 			return m, nil
 		}
-		sym, err := market.ParseFor(m.market, raw)
+		sym, err := parsePromptSymbol(m.market, raw)
 		if err != nil {
 			return m, m.setFlash(err.Error(), true)
-		}
-		if sym.Market != m.market {
-			return m, m.setFlash(fmt.Sprintf("simbol %s adalah pasar %s; jalankan newchronos --market %s", sym.String(), sym.Market, sym.Market), true)
 		}
 		return m, m.openSymbol(sym)
 	}
@@ -610,7 +626,8 @@ func (m *Model) closeTab() tea.Cmd {
 	if len(m.tabs) <= 1 {
 		return m.setFlash("tab terakhir tidak bisa ditutup", true)
 	}
-	name := m.tabs[m.active].sym.String()
+	closed := m.tabs[m.active].sym
+	name := closed.String()
 	if m.tabs[m.active].cancel != nil {
 		m.tabs[m.active].cancel()
 	}
@@ -619,8 +636,8 @@ func (m *Model) closeTab() tea.Cmd {
 		m.active = len(m.tabs) - 1
 	}
 	m.addLog("tutup " + name)
-	if m.configPath != "" && !m.noPersist {
-		if err := config.RemoveSymbolFor(m.configPath, m.market, name); err != nil {
+	if m.configPath != "" && !m.noPersist && closed.Market == m.market {
+		if err := config.RemoveSymbolFor(m.configPath, m.market, closed.Canonical()); err != nil {
 			m.addLog("simbol tidak dihapus dari config: " + err.Error())
 		}
 	}
@@ -706,12 +723,16 @@ func (m *Model) addLog(s string) {
 	}
 }
 
-// tabSymbols mengembalikan simbol semua tab dalam bentuk kanonik (BTC/IDR
-// untuk kripto, BBCA.JK untuk saham), dipakai untuk menyimpan daftar simbol.
+// tabSymbols mengembalikan simbol tab sepasar sesi dalam bentuk kanonik
+// (BTC/IDR untuk kripto, BBCA.JK untuk saham), dipakai untuk menyimpan
+// daftar simbol. Tab lintas pasar bersifat sesi-saja dan tidak ikut ditulis,
+// supaya config tidak tercampur pasar.
 func (m *Model) tabSymbols() []string {
 	out := make([]string, 0, len(m.tabs))
 	for _, t := range m.tabs {
-		out = append(out, t.sym.Canonical())
+		if t.sym.Market == m.market {
+			out = append(out, t.sym.Canonical())
+		}
 	}
 	return out
 }
@@ -1061,9 +1082,16 @@ func (m *Model) tabBySeq(seq int) *tab {
 	return nil
 }
 
-// isStale true kalau umur cache tab sudah lewat TTL profil.
+// isStale true kalau umur cache tab sudah lewat TTL profil pasarnya.
 func (m *Model) isStale(t *tab) bool {
-	return m.cacheTTL > 0 && t != nil && t.ready && t.rep.CacheAge > m.cacheTTL
+	if t == nil {
+		return false
+	}
+	ttl := m.cacheTTL
+	if v, ok := m.cacheTTLs[t.sym.Market]; ok && v > 0 {
+		ttl = v
+	}
+	return ttl > 0 && t != nil && t.ready && t.rep.CacheAge > ttl
 }
 
 // tabSparkline menggambar tren close tab sebagai satu baris mini selebar
