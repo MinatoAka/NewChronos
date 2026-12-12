@@ -222,6 +222,57 @@ func TestChartDegrades(t *testing.T) {
 	}
 }
 
+func TestMoneyQuoteUSDT(t *testing.T) {
+	cases := map[float64]string{
+		59_800.000015: "59.800",
+		1_234.5:       "1.234,5",
+		0.42:          "0,42",
+		0.000012:      "0,000012",
+		0.00000001:    "0,00000001",
+	}
+	for in, want := range cases {
+		if got := MoneyQuote(in, market.QuoteUSDT); got != want {
+			t.Errorf("MoneyQuote(%v, USDT) = %q, mau %q", in, got, want)
+		}
+	}
+	// Presisi IDR tidak berubah oleh kehadiran cabang USDT.
+	if got := MoneyQuote(0.000012, market.QuoteIDR); got != "0,000012" {
+		t.Errorf("MoneyQuote IDR = %q", got)
+	}
+}
+
+func TestUSDTReportUsesQuoteFormat(t *testing.T) {
+	sym, err := market.Parse("BTC/USDT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := report.Dummy(sym, fixed)
+	rep.Close = 0.42
+	rep.SMA = []report.SMAValue{{Period: 20, Value: 0.000012, Available: true}}
+	rep.EMA = &report.EMAState{Fast: 20, Slow: 50, FastValue: 0.42, SlowValue: 0.38, Trend: "Bullish"}
+	rep.Chart = nil
+	rep.ChartReason = "tes"
+	rep.SR = &report.SRBlock{
+		Weeks: 52, TolerancePct: 1,
+		Levels: []report.SRLevel{
+			{Price: 0.000012, Label: "S1", DistancePct: -1.2, Touches: 2},
+			{Price: 0.5, Label: "R1", DistancePct: 1.2, Touches: 3},
+		},
+	}
+
+	out := String(rep, Options{Width: 100})
+	for _, want := range []string{"BTC/USDT", "0,42", "0,000012", "0,5"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output USDT tidak memuat %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{" rb", " jt"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output USDT tidak boleh memakai satuan IDR %q:\n%s", bad, out)
+		}
+	}
+}
+
 func TestCompactMoney(t *testing.T) {
 	cases := map[float64]string{
 		1_257_013_735: "1,26 M",
@@ -233,6 +284,21 @@ func TestCompactMoney(t *testing.T) {
 	for in, want := range cases {
 		if got := compactMoney(in); got != want {
 			t.Errorf("compactMoney(%v) = %q, mau %q", in, got, want)
+		}
+	}
+}
+
+func TestCompactMoneyUSDT(t *testing.T) {
+	cases := map[float64]string{
+		59_800:        "59,8 K",
+		2_500_000:     "2,5 M",
+		1_200_000_000: "1,2 G",
+		950:           "950",
+		0.000012:      "0,000012",
+	}
+	for in, want := range cases {
+		if got := compactMoneyQuote(in, market.QuoteUSDT); got != want {
+			t.Errorf("compactMoneyQuote(%v, USDT) = %q, mau %q", in, got, want)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/MinatoAka/NewChronos/internal/market"
 	"github.com/MinatoAka/NewChronos/internal/report"
 )
 
@@ -34,7 +35,7 @@ func (o Options) chartLines(r report.Report, w int) []string {
 	c := r.Chart
 	out := o.heading(fmt.Sprintf("Chart · %d candle", c.Days), w)
 	out = append(out, o.wrapStyled(o.chartMeta(c), w, o.Styles.Dim)...)
-	out = append(out, o.chartPlot(c, w)...)
+	out = append(out, o.chartPlot(c, w, r.Symbol.Quote)...)
 	return out
 }
 
@@ -55,9 +56,9 @@ func (o Options) chartMeta(c *report.ChartBlock) string {
 	return first + " – " + last + "  ·  " + strings.Join(items, "   ")
 }
 
-func (o Options) chartPlot(c *report.ChartBlock, w int) []string {
+func (o Options) chartPlot(c *report.ChartBlock, w int, quote string) []string {
 	lo, hi := chartBounds(c)
-	minLbl, maxLbl := compactMoney(lo), compactMoney(hi)
+	minLbl, maxLbl := compactMoneyQuote(lo, quote), compactMoneyQuote(hi, quote)
 	labelW := len(minLbl)
 	if len(maxLbl) > labelW {
 		labelW = len(maxLbl)
@@ -403,8 +404,25 @@ func chartShortDate(raw string) string {
 	return fmt.Sprintf("%02d/%02d", t.Day(), int(t.Month()))
 }
 
-func compactMoney(v float64) string {
+func compactMoney(v float64) string { return compactMoneyQuote(v, market.QuoteIDR) }
+
+// compactMoneyQuote memadatkan label sumbu grafik. IDR memakai satuan
+// rb/jt/M; USDT memakai K/M (tanpa "rb"/"jt") dan angka kecil tetap
+// desimal adaptif supaya koin murah tidak jadi "0,00".
+func compactMoneyQuote(v float64, quote string) string {
 	abs := math.Abs(v)
+	if quote == market.QuoteUSDT {
+		switch {
+		case abs >= 1e9:
+			return trimFrac(v/1e9, 2) + " G"
+		case abs >= 1e6:
+			return trimFrac(v/1e6, 2) + " M"
+		case abs >= 1e3:
+			return trimFrac(v/1e3, 1) + " K"
+		default:
+			return MoneyQuote(v, quote)
+		}
+	}
 	switch {
 	case abs >= 1e9:
 		return trimFrac(v/1e9, 2) + " M"

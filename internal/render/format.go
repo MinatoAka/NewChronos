@@ -8,14 +8,32 @@ import (
 	"github.com/MinatoAka/NewChronos/internal/market"
 )
 
-// Money memformat angka uang dengan pemisah ribuan Indonesia dan presisi
+// Money memformat angka uang IDR dengan pemisah ribuan Indonesia dan presisi
 // adaptif: harga besar tanpa desimal, koin receh sampai 6 desimal.
-func Money(v float64) string {
+func Money(v float64) string { return MoneyQuote(v, market.QuoteIDR) }
+
+// MoneyQuote memilih presisi berdasarkan quote. IDR mempertahankan perilaku
+// lama; USDT memakai desimal adaptif lebih dalam (koin murah bisa <0,0001)
+// dan membuang nol di belakang koma supaya harga besar tidak berisik.
+func MoneyQuote(v float64, quote string) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return "n/a"
 	}
 	abs := math.Abs(v)
-	prec := 0
+	var prec int
+	if quote == market.QuoteUSDT {
+		switch {
+		case abs != 0 && abs < 0.0001:
+			prec = 8
+		case abs != 0 && abs < 0.01:
+			prec = 6
+		case abs != 0 && abs < 1:
+			prec = 4
+		default:
+			prec = 2
+		}
+		return groupThousands(trimZeros(strconv.FormatFloat(v, 'f', prec, 64)))
+	}
 	switch {
 	case abs != 0 && abs < 0.01:
 		prec = 6
@@ -25,6 +43,15 @@ func Money(v float64) string {
 		prec = 2
 	}
 	return groupThousands(strconv.FormatFloat(v, 'f', prec, 64))
+}
+
+// trimZeros membuang nol berlebih di belakang koma beserta titiknya.
+func trimZeros(s string) string {
+	if !strings.Contains(s, ".") {
+		return s
+	}
+	s = strings.TrimRight(s, "0")
+	return strings.TrimSuffix(s, ".")
 }
 
 // Pct memformat persen. Signed menambahkan "+" untuk nilai positif.

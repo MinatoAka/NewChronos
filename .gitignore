@@ -1,6 +1,8 @@
 # build
 /newchronos
 /newchronos.exe
+/chronos
+/chronos.exe
 
 # ekspor dari TUI
 newchronos_*.json

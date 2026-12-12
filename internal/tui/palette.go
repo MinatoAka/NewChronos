@@ -161,7 +161,7 @@ type promptState struct {
 
 func newPrompt() promptState {
 	in := textinput.New()
-	in.Placeholder = "BTC, eth/idr, sol"
+	in.Placeholder = "BTC, eth/idr, btc/usdt"
 	in.Prompt = "› "
 	in.CharLimit = 24
 	in.Width = 30
@@ -207,7 +207,7 @@ func (p *promptState) view(t Theme, areaW, areaH int) string {
 
 	desc := p.description
 	if desc == "" {
-		desc = "Simbol kripto IDR. Contoh: BTC, eth/idr, SOLIDR"
+		desc = "Simbol kripto IDR/USDT. Contoh: BTC, eth/idr, btc/usdt"
 	}
 	hint := p.hint
 	if hint == "" {

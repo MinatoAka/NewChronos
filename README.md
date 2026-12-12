@@ -11,7 +11,7 @@ kripto Indodax dalam satu tampilan: grafik harga, SMA, EMA dan cross,
 support/resistance mingguan, serta seasonality bulanan.
 
 > [!NOTE]
-> Versi 0.1.0 merupakan rilis v1 yang berfokus pada kripto IDR melalui
+> Versi 0.1.1 mendukung kripto dengan quote **IDR** dan **USDT** melalui
 > Indodax. Dukungan saham direncanakan pada fase berikutnya.
 
 ## Fitur
@@ -32,6 +32,8 @@ support/resistance mingguan, serta seasonality bulanan.
 - **10 tema bawaan** dengan preview langsung melalui command palette. Pilihan
   tema tersimpan ke `config.json`.
 - **Keybind dapat di-customize** melalui `config.json`.
+- **Format harga sadar quote**: IDR memakai `rb/jt/M`, sedangkan USDT memakai
+  `K/M` dengan desimal adaptif untuk koin murah.
 - **Output fleksibel**, yaitu TUI, plain text, JSON, CSV, dan mode ASCII.
 - **Cache lokal tanpa database**, lengkap dengan mode stale apabila sumber
   data gagal diakses.
@@ -264,9 +266,11 @@ Jika `sr_cluster_tolerance_pct` tidak diisi, nilainya mengikuti
 `sr_tolerance_pct`.
 
 File konfigurasi divalidasi saat aplikasi dimulai. Simbol harus berupa
-pasangan IDR yang valid — format `BTC`, `BTCIDR`, maupun `BTC/IDR` diterima —
-periode EMA harus masuk akal, toleransi berada pada rentang yang valid, dan
-`history_days` harus cukup untuk perhitungan seasonality.
+pasangan **IDR atau USDT** yang valid — format `BTC`, `BTCIDR`, `BTC/IDR`,
+`BTCUSDT`, maupun `BTC/USDT` diterima — periode EMA harus masuk akal,
+toleransi berada pada rentang yang valid, dan `history_days` harus cukup untuk
+perhitungan seasonality. Quote `USDC`/`USD` ditolak karena Indodax tidak
+menyediakan candle-nya (pair IDR seperti `USDC/IDR` tetap bisa).
 
 ### Sumber Data dan Cache
 
@@ -365,6 +369,7 @@ sementara. Test tidak membutuhkan API key dan tidak memanggil jaringan nyata.
 ## Roadmap
 
 - [x] Rilis v1 untuk kripto IDR melalui Indodax
+- [x] Dukungan pair USDT (BTC/USDT, ETH/USDT, dan 10 pair lainnya)
 - [x] TUI, plain, JSON, dan CSV
 - [x] SMA, EMA, cross, S&R mingguan, dan seasonality
 - [x] Tema, keybind kustom, ekspor, dan grafik braille

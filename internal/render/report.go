@@ -13,6 +13,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/MinatoAka/NewChronos/internal/market"
 	"github.com/MinatoAka/NewChronos/internal/report"
 )
 
@@ -62,13 +63,21 @@ func (o Options) reason(given, fallback string) string {
 	return fallback
 }
 
+// quoteOf mengembalikan quote simbol laporan; simbol lama tanpa Quote
+// dianggap IDR supaya laporan yang tersimpan tidak berubah tampilannya.
+func quoteOf(r report.Report) string {
+	if r.Symbol.Quote == "" {
+		return market.QuoteIDR
+	}
+	return r.Symbol.Quote
+}
+
 // Lines menghasilkan laporan sebagai baris-baris tanpa newline.
 func Lines(r report.Report, o Options) []string {
 	w := o.width()
 	var out []string
 
 	out = append(out, o.st(o.Styles.Title, r.Symbol.String()))
-
 	meta := []string{r.Source, "profil " + r.Profile, "cache " + report.FormatDuration(r.CacheAge)}
 	if r.Adjusted {
 		meta = append(meta, "adjusted ya")
@@ -80,7 +89,7 @@ func Lines(r report.Report, o Options) []string {
 	}
 	out = append(out, wrapParts(meta, w, o.Styles.Dim, o.Styles.Enabled)...)
 
-	price := o.st(o.Styles.Title, Money(r.Close))
+	price := o.st(o.Styles.Title, MoneyQuote(r.Close, quoteOf(r)))
 	move := Pct(r.ChangePct, true)
 	out = append(out, price+"  "+o.st(o.upDown(r.ChangePct), "("+move+")"))
 	out = append(out, "")
@@ -162,7 +171,7 @@ func (o Options) smaLines(r report.Report, w int) []string {
 				arrow = "v"
 			}
 		}
-		chunks = append(chunks, fmt.Sprintf("%d  %s %s", s.Period, Money(s.Value), o.st(style, arrow)))
+		chunks = append(chunks, fmt.Sprintf("%d  %s %s", s.Period, MoneyQuote(s.Value, quoteOf(r)), o.st(style, arrow)))
 	}
 	return pack(label("SMA", o), chunks, w)
 }
@@ -172,8 +181,8 @@ func (o Options) emaLines(r report.Report, w int) []string {
 		return o.wrapStyled("EMA  n/a ("+o.reason(r.EMAReason, "data belum cukup")+")", w, o.Styles.Dim)
 	}
 	chunks := []string{
-		fmt.Sprintf("%d  %s", r.EMA.Fast, Money(r.EMA.FastValue)),
-		fmt.Sprintf("%d  %s", r.EMA.Slow, Money(r.EMA.SlowValue)),
+		fmt.Sprintf("%d  %s", r.EMA.Fast, MoneyQuote(r.EMA.FastValue, quoteOf(r))),
+		fmt.Sprintf("%d  %s", r.EMA.Slow, MoneyQuote(r.EMA.SlowValue, quoteOf(r))),
 		"tren " + o.st(o.trendStyle(r.EMA.Trend), r.EMA.Trend),
 	}
 	return pack(label("EMA", o), chunks, w)
@@ -242,10 +251,11 @@ func (o Options) srLines(r report.Report, w int) []string {
 	if len(r.SR.Levels) == 0 {
 		return append(out, o.wrapStyled("  n/a (tidak ada level terdeteksi)", w, o.Styles.Dim)...)
 	}
+	q := quoteOf(r)
 
-	priceW := lipgloss.Width(Money(r.Close))
+	priceW := lipgloss.Width(MoneyQuote(r.Close, q))
 	for _, lv := range r.SR.Levels {
-		if n := lipgloss.Width(Money(lv.Price)); n > priceW {
+		if n := lipgloss.Width(MoneyQuote(lv.Price, q)); n > priceW {
 			priceW = n
 		}
 	}
@@ -303,7 +313,7 @@ func (o Options) srLines(r report.Report, w int) []string {
 		mk = "*"
 	}
 	priceLine := func() string {
-		line := "  " + padLeft(Money(r.Close), priceW) + "  " + o.st(o.Styles.Accent, "▸ ") + "  "
+		line := "  " + padLeft(MoneyQuote(r.Close, q), priceW) + "  " + o.st(o.Styles.Accent, "▸ ") + "  "
 		if axisW > 0 {
 			line += o.st(o.Styles.Accent, axis(axisW, pos(r.Close), "◆", o.ASCII))
 			line += "  "
@@ -320,7 +330,7 @@ func (o Options) srLines(r report.Report, w int) []string {
 			out = append(out, priceLine())
 			emitted = true
 		}
-		line := "  " + padLeft(Money(lv.Price), priceW) + "  " + lv.Label + "  "
+		line := "  " + padLeft(MoneyQuote(lv.Price, q), priceW) + "  " + lv.Label + "  "
 		if axisW > 0 {
 			line += axis(axisW, pos(lv.Price), mk, o.ASCII)
 			line += "  "
