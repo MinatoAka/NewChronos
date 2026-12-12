@@ -329,8 +329,10 @@ menyimpannya di `cache.json`:
   dengan User-Agent browser yang mengikuti platform tempat aplikasi
   berjalan (Android di Termux, Linux/Windows/Mac, iOS), versinya
   dinormalkan ke build Chrome stabil terkini per platform; retry error
-  jaringan, HTTP 429, dan 5xx ditangani transport tersebut. Khusus
-  Yahoo, request lewat mode browser myhttp (`myhttp/browser`): profile
+  jaringan, HTTP 429, dan 5xx ditangani transport tersebut. Resolusi DNS
+  juga lewat transport yang sama: DoH (Quad9) default menyala, dengan
+  fallback ke resolver sistem bila DoH gagal atau diblokir jaringan.
+  Khusus Yahoo, request lewat mode browser myhttp (`myhttp/browser`): profile
   browser sesuai platform lengkap dengan Client Hints dan session
   cookie yang persisten antar-request.
 - Saham IDX/US dan ticker Yahoo lain: Yahoo Finance tanpa API key

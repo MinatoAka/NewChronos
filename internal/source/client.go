@@ -113,6 +113,18 @@ func yahooProfileFor(goos string) browser.Profile {
 	return p
 }
 
+// secureDNSOptions mengaktifkan DNS over HTTPS dari myhttp
+// (provider default Quad9 untuk string kosong) dengan fallback ke
+// resolver sistem bila DoH gagal atau diblokir jaringan. Default
+// menyala untuk semua client sumber, bukan opt-in. Fallback
+// sengaja menyala: endpoint chart bersifat publik tanpa kredensial,
+// jadi aplikasi tidak boleh macet hanya karena ISP memblokir DoH.
+// Host berupa IP literal tetap dial langsung tanpa query DoH.
+var secureDNSOptions = []myhttp.Option{
+	myhttp.WithDNS(""),
+	myhttp.WithDNSFallback(true),
+}
+
 // newSourceClient membuat HTTP client bersama untuk adapter sumber
 // berbasis transport myhttp (github.com/MinatoAka/myhttp). Retry
 // (error jaringan, HTTP 429, dan 5xx) ditangani transport myhttp
@@ -123,11 +135,11 @@ func newSourceClient(timeout time.Duration) *myhttp.Client {
 	if timeout <= 0 {
 		timeout = 20 * time.Second
 	}
-	return myhttp.New(
+	return myhttp.New(append([]myhttp.Option{
 		myhttp.WithTimeout(timeout),
 		myhttp.WithRetry(3, 500*time.Millisecond),
 		myhttp.WithUserAgent(currentBrowserUA()),
-	)
+	}, secureDNSOptions...)...)
 }
 
 // defaultSourceClient dipakai adapter yang Client-nya nil (zero value).
@@ -145,7 +157,7 @@ func httpClientFor(c *myhttp.Client) *myhttp.Client {
 // profile mengikuti platform jalan (UA + Client Hints konsisten,
 // lihat yahooProfileFor) dan satu session yang cookie-nya
 // persisten antar-request lewat jar di client myhttp di bawahnya.
-// Retry tetap dari transport myhttp.
+// Retry dan DoH tetap dari transport myhttp tersebut.
 func newYahooBrowser(timeout time.Duration) *browser.Browser {
 	if timeout <= 0 {
 		timeout = 20 * time.Second
@@ -154,11 +166,11 @@ func newYahooBrowser(timeout time.Duration) *browser.Browser {
 	return browser.New(
 		browser.WithProfile(yahooProfileFor(runtime.GOOS)),
 		browser.WithSession(sess),
-		browser.WithClient(myhttp.New(
+		browser.WithClient(myhttp.New(append([]myhttp.Option{
 			myhttp.WithTimeout(timeout),
 			myhttp.WithRetry(3, 500*time.Millisecond),
 			myhttp.WithCookieJar(sess.Jar()),
-		)),
+		}, secureDNSOptions...)...)),
 		browser.WithMaxBody(32<<20),
 	)
 }
