@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,7 +36,7 @@ func (o Options) chartLines(r report.Report, w int) []string {
 	c := r.Chart
 	out := o.heading(fmt.Sprintf("Chart · %d candle", c.Days), w)
 	out = append(out, o.wrapStyled(o.chartMeta(c), w, o.Styles.Dim)...)
-	out = append(out, o.chartPlot(c, w, r.Symbol.Quote)...)
+	out = append(out, o.chartPlot(c, w, r.Symbol)...)
 	return out
 }
 
@@ -56,9 +57,9 @@ func (o Options) chartMeta(c *report.ChartBlock) string {
 	return first + " – " + last + "  ·  " + strings.Join(items, "   ")
 }
 
-func (o Options) chartPlot(c *report.ChartBlock, w int, quote string) []string {
+func (o Options) chartPlot(c *report.ChartBlock, w int, sym market.Symbol) []string {
 	lo, hi := chartBounds(c)
-	minLbl, maxLbl := compactMoneyQuote(lo, quote), compactMoneyQuote(hi, quote)
+	minLbl, maxLbl := compactLabel(lo, sym), compactLabel(hi, sym)
 	labelW := len(minLbl)
 	if len(maxLbl) > labelW {
 		labelW = len(maxLbl)
@@ -405,6 +406,20 @@ func chartShortDate(raw string) string {
 }
 
 func compactMoney(v float64) string { return compactMoneyQuote(v, market.QuoteIDR) }
+
+// compactLabel memilih format sumbu grafik sesuai pasar. Saham IDX memakai
+// ribuan biasa ("5.900") karena "rb" terasa aneh untuk harga saham; kripto
+// tetap rb/jt/M dan USDT memakai K/M.
+func compactLabel(v float64, sym market.Symbol) string {
+	if sym.Market == market.IDX {
+		abs := math.Abs(v)
+		if abs >= 1e6 {
+			return trimFrac(v/1e6, 2) + " jt"
+		}
+		return groupThousands(strconv.FormatFloat(v, 'f', 0, 64))
+	}
+	return compactMoneyQuote(v, sym.Quote)
+}
 
 // compactMoneyQuote memadatkan label sumbu grafik. IDR memakai satuan
 // rb/jt/M; USDT memakai K/M (tanpa "rb"/"jt") dan angka kecil tetap

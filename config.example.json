@@ -1,5 +1,6 @@
 {
   "cache": "cache.json",
+  "market": "crypto",
   "symbols": ["BTC/IDR", "ETH/IDR", "SOL/IDR"],
   "profile": "crypto",
   "http_timeout_seconds": 20,

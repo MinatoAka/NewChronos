@@ -303,6 +303,23 @@ func TestCompactMoneyUSDT(t *testing.T) {
 	}
 }
 
+func TestCompactLabelIDX(t *testing.T) {
+	sym, err := market.ParseFor(market.IDX, "BBCA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[float64]string{
+		5_900:     "5.900",
+		48_250:    "48.250",
+		1_250_000: "1,25 jt",
+	}
+	for in, want := range cases {
+		if got := compactLabel(in, sym); got != want {
+			t.Errorf("compactLabel(%v, IDX) = %q, mau %q", in, got, want)
+		}
+	}
+}
+
 func TestCSVExport(t *testing.T) {
 	rep := dummy(t)
 	out := CSV(rep)

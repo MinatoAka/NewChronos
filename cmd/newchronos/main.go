@@ -54,7 +54,8 @@ func run(argv []string) int {
 		noColor    = fs.Bool("no-color", false, "matikan warna (juga lewat NO_COLOR)")
 		ascii      = fs.Bool("ascii", false, "border dan chart memakai karakter ASCII")
 		theme      = fs.String("theme", "dark", "nama tema TUI (lihat --list-themes)")
-		symbol     = fs.String("symbol", "", "simbol, mis. BTC atau eth/idr")
+		symbol     = fs.String("symbol", "", "simbol, mis. BTC, eth/idr, atau BBCA.JK")
+		marketFlag = fs.String("market", "", "pasar: crypto (default) atau idx untuk saham lokal")
 		cfgPath    = fs.String("config", "config.json", "file konfigurasi (opsional)")
 		cacheTo    = fs.String("cache", "", "timpa lokasi cache.json")
 		refresh    = fs.Bool("refresh", false, "abaikan cache segar, ambil ulang dari sumber")
@@ -124,6 +125,29 @@ func run(argv []string) int {
 	if *cacheTo != "" {
 		cfg.CachePath = *cacheTo
 	}
+	persistSymbols := true
+	if *marketFlag != "" {
+		m, err := market.ParseMarket(*marketFlag)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "newchronos:", err)
+			return 2
+		}
+		if m == market.US {
+			fmt.Fprintln(os.Stderr, "newchronos: pasar us belum didukung; fokus saat ini saham IDX (market=idx)")
+			return 2
+		}
+		if m != cfg.Market {
+			cfg.UseMarket(m)
+			// Pasar dari flag hanya untuk sesi ini; jangan menulis daftar simbol
+			// ke config yang pasarnya berbeda.
+			persistSymbols = false
+		}
+	} else if cfg.Market != market.IDX && market.LooksIDX(raw) {
+		// Sufiks .JK/:JKT tidak ambigu: langsung buka sesi saham untuk
+		// perintah ini tanpa mengubah config kripto di disk.
+		cfg.UseMarket(market.IDX)
+		persistSymbols = false
+	}
 	if *chartDays > 0 {
 		p := cfg.Profiles[cfg.Profile]
 		p.ChartDays = *chartDays
@@ -137,11 +161,18 @@ func run(argv []string) int {
 	for _, w := range store.Warnings() {
 		fmt.Fprintln(os.Stderr, "newchronos:", w)
 	}
-	loader := job.NewLoader(source.NewIndodax(cfg.HTTPTimeout), store, cfg)
+	var src source.Source
+	switch cfg.Market {
+	case market.IDX:
+		src = source.NewYahoo(cfg.HTTPTimeout)
+	default:
+		src = source.NewIndodax(cfg.HTTPTimeout)
+	}
+	loader := job.NewLoader(src, store, cfg)
 
 	switch mode {
 	case "json":
-		rep, code := build(loader, raw, *refresh)
+		rep, code := build(loader, cfg.Market, raw, *refresh)
 		if code != 0 {
 			return code
 		}
@@ -154,7 +185,7 @@ func run(argv []string) int {
 		return 0
 
 	case "csv":
-		rep, code := build(loader, raw, *refresh)
+		rep, code := build(loader, cfg.Market, raw, *refresh)
 		if code != 0 {
 			return code
 		}
@@ -162,7 +193,7 @@ func run(argv []string) int {
 		return 0
 
 	case "plain":
-		rep, code := build(loader, raw, *refresh)
+		rep, code := build(loader, cfg.Market, raw, *refresh)
 		if code != 0 {
 			return code
 		}
@@ -186,6 +217,7 @@ func run(argv []string) int {
 			Theme:      themeName,
 			NoColor:    noCol,
 			ASCII:      *ascii,
+			Market:     cfg.Market,
 			Symbols:    cfg.Symbols,
 			Loader:     loader,
 			Keys:       cfg.Keys,
@@ -193,14 +225,15 @@ func run(argv []string) int {
 			Profile:    cfg.Profile,
 			ChartDays:  cfg.Active().ChartDays,
 			CacheTTL:   cfg.Active().CacheTTL,
+			NoPersist:  !persistSymbols,
 		}
 		if raw != "" {
-			sym, err := market.Parse(raw)
+			sym, err := market.ParseFor(cfg.Market, raw)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "newchronos:", err)
 				return 1
 			}
-			opts.Symbols = []string{sym.String()}
+			opts.Symbols = []string{sym.Canonical()}
 		}
 		progOpts := []tea.ProgramOption{tea.WithAltScreen()}
 		if *mouse {
@@ -215,12 +248,16 @@ func run(argv []string) int {
 	}
 }
 
-func build(loader *job.Loader, raw string, force bool) (report.Report, int) {
+func build(loader *job.Loader, mkt market.Market, raw string, force bool) (report.Report, int) {
 	if raw == "" {
-		fmt.Fprintln(os.Stderr, "newchronos: butuh simbol, mis. `newchronos btc --plain`")
+		hint := "btc"
+		if mkt == market.IDX {
+			hint = "bbca"
+		}
+		fmt.Fprintf(os.Stderr, "newchronos: butuh simbol, mis. `newchronos %s --plain`\n", hint)
 		return report.Report{}, 2
 	}
-	sym, err := market.Parse(raw)
+	sym, err := market.ParseFor(mkt, raw)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "newchronos:", err)
 		return report.Report{}, 1
@@ -236,11 +273,13 @@ func build(loader *job.Loader, raw string, force bool) (report.Report, int) {
 }
 
 func usage(w *os.File) {
-	fmt.Fprintf(w, `newchronos %s — peta teknikal satu simbol (v1 · Indodax)
+	fmt.Fprintf(w, `newchronos %s — peta teknikal satu simbol (kripto Indodax + saham IDX)
 
 Pemakaian:
   newchronos [simbol]              buka TUI (default di TTY)
   newchronos BTC --plain           laporan teks untuk pipe/scrollback
+  newchronos BBCA.JK --plain       saham IDX (Yahoo Finance, adjusted)
+  newchronos --market idx BBCA     TUI saham lokal dengan ticker polos
   newchronos BTC --json            laporan JSON
   newchronos BTC --csv             laporan CSV (siap dibuka di spreadsheet)
   newchronos mini BTC              alias --plain
@@ -249,6 +288,7 @@ Flag:
   --plain            cetak laporan polos
   --json             cetak laporan JSON
   --csv              cetak laporan CSV
+  --market NAMA      crypto (default) atau idx untuk saham lokal
   --no-color         monokrom (menghormati NO_COLOR)
   --ascii            border/chart ASCII
   --theme NAMA       tema TUI (lihat --list-themes)
@@ -281,8 +321,8 @@ func normalizeArgs(argv []string) []string {
 		"--help": true, "-h": true,
 	}
 	valueFlags := map[string]bool{
-		"--theme": true, "--symbol": true, "--config": true, "--cache": true,
-		"--chart-days": true,
+		"--theme": true, "--symbol": true, "--market": true,
+		"--config": true, "--cache": true, "--chart-days": true,
 	}
 
 	var flags, pos []string
@@ -301,8 +341,8 @@ func normalizeArgs(argv []string) []string {
 				i++
 			}
 		case strings.HasPrefix(a, "--theme=") || strings.HasPrefix(a, "--symbol=") ||
-			strings.HasPrefix(a, "--config=") || strings.HasPrefix(a, "--cache=") ||
-			strings.HasPrefix(a, "--chart-days="):
+			strings.HasPrefix(a, "--market=") || strings.HasPrefix(a, "--config=") ||
+			strings.HasPrefix(a, "--cache=") || strings.HasPrefix(a, "--chart-days="):
 			flags = append(flags, a)
 		case strings.HasPrefix(a, "-") && a != "-":
 			flags = append(flags, a)

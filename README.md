@@ -7,12 +7,14 @@
 # NewChronos
 
 NewChronos adalah aplikasi terminal berbasis Go untuk memetakan satu simbol
-kripto Indodax dalam satu tampilan: grafik harga, SMA, EMA dan cross,
-support/resistance mingguan, serta seasonality bulanan.
+kripto (Indodax) atau satu saham IDX (Yahoo Finance) dalam satu tampilan:
+grafik harga, SMA, EMA dan cross, support/resistance mingguan, serta
+seasonality bulanan.
 
 > [!NOTE]
-> Versi 0.1.1 mendukung kripto dengan quote **IDR** dan **USDT** melalui
-> Indodax. Dukungan saham direncanakan pada fase berikutnya.
+> Versi 0.2.0 mendukung kripto dengan quote **IDR** dan **USDT** melalui
+> Indodax, plus saham lokal **IDX** melalui Yahoo Finance dengan adjusted
+> close. Saham US belum didukung.
 
 ## Fitur
 
@@ -33,7 +35,10 @@ support/resistance mingguan, serta seasonality bulanan.
   tema tersimpan ke `config.json`.
 - **Keybind dapat di-customize** melalui `config.json`.
 - **Format harga sadar quote**: IDR memakai `rb/jt/M`, sedangkan USDT memakai
-  `K/M` dengan desimal adaptif untuk koin murah.
+  `K/M` dengan desimal adaptif untuk koin murah. Saham IDX memakai ribuan
+  biasa agar dekat dengan cara broker menampilkan harga.
+- **Saham IDX**: ticker polos (`BBCA`), sufiks Yahoo (`BBCA.JK`), atau
+  `TLKM:JKT` diterima; profil `stock` dan data adjusted close dipakai.
 - **Output fleksibel**, yaitu TUI, plain text, JSON, CSV, dan mode ASCII.
 - **Cache lokal tanpa database**, lengkap dengan mode stale apabila sumber
   data gagal diakses.
@@ -147,6 +152,8 @@ go run ./cmd/newchronos btc --plain
 | Laporan JSON | `./chronos btc --json` |
 | Laporan CSV | `./chronos btc --csv` |
 | Mode ASCII | `./chronos btc --plain --ascii` |
+| Saham IDX dari ticker | `./chronos --market idx bbca` |
+| Saham IDX dari sufiks | `./chronos BBCA.JK --plain` |
 | Paksa ambil data baru | `./chronos btc --refresh` |
 | Atur jumlah candle grafik | `./chronos btc --chart-days 180` |
 | Daftar tema | `./chronos --list-themes` |
@@ -206,6 +213,10 @@ default berikut:
 - Riwayat data: 1.855 hari
 - Cache TTL kripto: 5 menit
 
+Untuk sesi saham lokal, tambahkan `"market": "idx"` atau jalankan dengan
+`--market idx`. Tanpa `profile` dan `symbols` eksplisit, profil `stock` dan
+saham bawaan `BBCA.JK`, `BBRI.JK`, `TLKM.JK` dipakai.
+
 Untuk menggunakan file kustom:
 
 ```bash
@@ -242,6 +253,7 @@ Contoh konfigurasi singkat:
 | Field | Keterangan |
 |---|---|
 | `cache` | Lokasi file cache, default `cache.json` |
+| `market` | `crypto` (default) atau `idx` untuk saham lokal |
 | `symbols` | Daftar simbol tab; dibuka/ditutup dari TUI ikut diperbarui |
 | `profile` | Profil aktif yang digunakan |
 | `theme` | Tema awal; diperbarui otomatis saat tema dipilih dari TUI |
@@ -265,17 +277,24 @@ Field di dalam profil:
 Jika `sr_cluster_tolerance_pct` tidak diisi, nilainya mengikuti
 `sr_tolerance_pct`.
 
-File konfigurasi divalidasi saat aplikasi dimulai. Simbol harus berupa
-pasangan **IDR atau USDT** yang valid — format `BTC`, `BTCIDR`, `BTC/IDR`,
-`BTCUSDT`, maupun `BTC/USDT` diterima — periode EMA harus masuk akal,
-toleransi berada pada rentang yang valid, dan `history_days` harus cukup untuk
-perhitungan seasonality. Quote `USDC`/`USD` ditolak karena Indodax tidak
-menyediakan candle-nya (pair IDR seperti `USDC/IDR` tetap bisa).
+File konfigurasi divalidasi saat aplikasi dimulai. Pada pasar kripto, simbol
+harus berupa pasangan **IDR atau USDT** yang valid — format `BTC`, `BTCIDR`,
+`BTC/IDR`, `BTCUSDT`, maupun `BTC/USDT` diterima. Quote `USDC`/`USD` ditolak
+karena Indodax tidak menyediakan candle-nya (pair IDR seperti `USDC/IDR`
+tetap bisa). Pada pasar `idx`, format `BBCA`, `BBCA.JK`, dan `TLKM:JKT`
+diterima. Simbol dari pasar lain harus sesuai dengan field `market`.
+Periode EMA harus masuk akal, toleransi berada pada rentang yang valid, dan
+`history_days` harus cukup untuk perhitungan seasonality.
 
 ### Sumber Data dan Cache
 
-NewChronos mengambil candle harian Indodax melalui endpoint chart
-`tradingview/history_v2?tf=1D`, kemudian menyimpannya di `cache.json`.
+NewChronos mengambil candle harian dari sumber sesuai pasar, kemudian
+menyimpannya di `cache.json`:
+
+- Kripto: Indodax melalui endpoint chart `tradingview/history_v2?tf=1D`.
+- Saham IDX: Yahoo Finance tanpa API key (`v8/finance/chart`), dengan
+  adjusted close supaya split dan dividen tidak memutus grafik. Host
+  `query2` dicoba otomatis bila `query1` menolak request.
 
 Perilaku cache:
 
@@ -373,7 +392,8 @@ sementara. Test tidak membutuhkan API key dan tidak memanggil jaringan nyata.
 - [x] TUI, plain, JSON, dan CSV
 - [x] SMA, EMA, cross, S&R mingguan, dan seasonality
 - [x] Tema, keybind kustom, ekspor, dan grafik braille
-- [ ] Dukungan saham IDX/US sebagai fase berikutnya
+- [x] Dukungan saham lokal IDX melalui Yahoo Finance (adjusted close)
+- [ ] Saham US sebagai fase berikutnya
 
 ## Dukungan
 

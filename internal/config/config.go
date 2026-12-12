@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/MinatoAka/NewChronos/internal/keymap"
@@ -33,6 +34,7 @@ type Profile struct {
 // Config adalah konfigurasi runtime NewChronos.
 type Config struct {
 	CachePath   string
+	Market      market.Market
 	Symbols     []string
 	Profile     string
 	Profiles    map[string]Profile
@@ -49,6 +51,7 @@ type Config struct {
 // bersih: field kosong/nol tidak ditulis ulang ke file pengguna.
 type rawConfig struct {
 	Cache              string                `json:"cache,omitempty"`
+	Market             string                `json:"market,omitempty"`
 	Symbols            []string              `json:"symbols,omitempty"`
 	Profile            string                `json:"profile,omitempty"`
 	Theme              string                `json:"theme,omitempty"`
@@ -70,12 +73,12 @@ type rawProfile struct {
 	CacheTTLMinutes       int      `json:"cache_ttl_minutes,omitempty"`
 }
 
-// Default mengembalikan konfigurasi v1. Profil stock sudah disiapkan untuk
-// fase 2, tetapi belum dipakai.
+// Default mengembalikan konfigurasi v1. Profil stock dipakai saat market=idx.
 func Default() *Config {
 	return &Config{
 		CachePath:   "cache.json",
-		Symbols:     []string{"BTC/IDR", "ETH/IDR", "SOL/IDR"},
+		Market:      market.Crypto,
+		Symbols:     market.DefaultSymbols(market.Crypto),
 		Profile:     "crypto",
 		HTTPTimeout: 20 * time.Second,
 		HistoryDays: 5*365 + 30,
@@ -121,6 +124,23 @@ func Load(path string) (*Config, error) {
 				return nil, fmt.Errorf("%s: %w", path, err)
 			}
 			merge(cfg, raw)
+			if raw.Market != "" {
+				m, err := market.ParseMarket(raw.Market)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", path, err)
+				}
+				cfg.Market = m
+				// Pasar saham memakai default yang masuk akal kalau file hanya
+				// menyebut market tanpa profil/simbol.
+				if m == market.IDX {
+					if raw.Profile == "" {
+						cfg.Profile = "stock"
+					}
+					if len(raw.Symbols) == 0 {
+						cfg.Symbols = market.DefaultSymbols(m)
+					}
+				}
+			}
 		case errors.Is(err, fs.ErrNotExist):
 			// pakai default
 		default:
@@ -132,6 +152,21 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// UseMarket mengganti pasar untuk sesi ini saja. Default profil dan simbol
+// ikut disesuaikan supaya `--market idx` langsung berguna tanpa config.
+func (c *Config) UseMarket(m market.Market) {
+	if c.Market == m {
+		return
+	}
+	c.Market = m
+	if m == market.Crypto {
+		c.Profile = "crypto"
+	} else {
+		c.Profile = "stock"
+	}
+	c.Symbols = market.DefaultSymbols(m)
 }
 
 // Save menulis preferensi yang diubah dari TUI ke path agar tersimpan untuk
@@ -153,10 +188,16 @@ func AddSymbol(path, symbol string) error {
 	return MergeSymbols(path, []string{symbol})
 }
 
-// MergeSymbols menambahkan simbol yang belum ada ke config.json tanpa
-// menghapus simbol lain dan tanpa mengubah urutan yang sudah tersimpan.
-// Perbandingan memakai simbol ternormalisasi, jadi "btc" == "BTC/IDR".
+// MergeSymbols adalah varian kripto dari MergeSymbolsFor.
 func MergeSymbols(path string, symbols []string) error {
+	return MergeSymbolsFor(path, market.Crypto, symbols)
+}
+
+// MergeSymbolsFor menambahkan simbol yang belum ada ke config.json tanpa
+// menghapus simbol lain dan tanpa mengubah urutan yang sudah tersimpan.
+// Perbandingan memakai ParseFor, jadi "BBCA" == "BBCA.JK" pada pasar IDX dan
+// "btc" == "BTC/IDR" pada pasar kripto.
+func MergeSymbolsFor(path string, mkt market.Market, symbols []string) error {
 	if path == "" || len(symbols) == 0 {
 		return nil
 	}
@@ -168,12 +209,16 @@ func MergeSymbols(path string, symbols []string) error {
 	for _, sym := range symbols {
 		found := false
 		for _, s := range raw.Symbols {
-			if sameSymbol(s, sym) {
+			if sameSymbolFor(mkt, s, sym) {
 				found = true
 				break
 			}
 		}
 		if !found {
+			// Simpan bentuk kanonik supaya pasar tetap jelas saat dibaca ulang.
+			if parsed, err := market.ParseFor(mkt, sym); err == nil {
+				sym = parsed.Canonical()
+			}
 			raw.Symbols = append(raw.Symbols, sym)
 			changed = true
 		}
@@ -181,12 +226,22 @@ func MergeSymbols(path string, symbols []string) error {
 	if !changed {
 		return nil
 	}
+	if mkt == market.IDX {
+		// File yang hanya berisi symbols saham harus tetap terbaca sebagai
+		// pasar IDX, bukan default kripto.
+		raw.Market = string(market.IDX)
+	}
 	return writeRaw(path, raw)
 }
 
-// RemoveSymbol menghapus simbol dari daftar symbols di config.json. Simbol
-// lain tetap pada urutannya; simbol yang tidak ada tidak menghasilkan error.
+// RemoveSymbol adalah varian kripto dari RemoveSymbolFor.
 func RemoveSymbol(path, symbol string) error {
+	return RemoveSymbolFor(path, market.Crypto, symbol)
+}
+
+// RemoveSymbolFor menghapus simbol dari daftar symbols di config.json. Simbol
+// lain tetap pada urutannya; simbol yang tidak ada tidak menghasilkan error.
+func RemoveSymbolFor(path string, mkt market.Market, symbol string) error {
 	if path == "" {
 		return nil
 	}
@@ -197,7 +252,7 @@ func RemoveSymbol(path, symbol string) error {
 	kept := raw.Symbols[:0]
 	changed := false
 	for _, s := range raw.Symbols {
-		if sameSymbol(s, symbol) {
+		if sameSymbolFor(mkt, s, symbol) {
 			changed = true
 			continue
 		}
@@ -205,6 +260,9 @@ func RemoveSymbol(path, symbol string) error {
 	}
 	if !changed {
 		return nil
+	}
+	if mkt == market.IDX {
+		raw.Market = string(market.IDX)
 	}
 	raw.Symbols = kept
 	return writeRaw(path, raw)
@@ -256,13 +314,19 @@ func writeRaw(path string, raw rawConfig) error {
 	return os.WriteFile(path, out, 0o644)
 }
 
-// sameSymbol membandingkan dua simbol setelah dinormalisasi, sehingga "btc",
-// "BTC/IDR", dan "BTCIDR" dianggap sama.
+// sameSymbol membandingkan dua simbol kripto setelah dinormalisasi, sehingga
+// "btc", "BTC/IDR", dan "BTCIDR" dianggap sama.
 func sameSymbol(a, b string) bool {
-	pa, errA := market.Parse(a)
-	pb, errB := market.Parse(b)
+	return sameSymbolFor(market.Crypto, a, b)
+}
+
+// sameSymbolFor membandingkan dua simbol pada pasar yang sama. Kalau salah
+// satunya tidak bisa diparse, perbandingan jatuh ke teks tanpa beda huruf.
+func sameSymbolFor(mkt market.Market, a, b string) bool {
+	pa, errA := market.ParseFor(mkt, a)
+	pb, errB := market.ParseFor(mkt, b)
 	if errA != nil || errB != nil {
-		return a == b
+		return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 	}
 	return pa.Native == pb.Native
 }
@@ -342,12 +406,23 @@ func (c *Config) Validate() error {
 	if c.CachePath == "" {
 		return errors.New("config: cache tidak boleh kosong")
 	}
+	switch c.Market {
+	case market.Crypto, market.IDX:
+	case market.US:
+		return errors.New("config: pasar us belum didukung")
+	default:
+		return fmt.Errorf("config: pasar %q tidak dikenal", c.Market)
+	}
 	if len(c.Symbols) == 0 {
 		return errors.New("config: minimal satu simbol")
 	}
 	for _, s := range c.Symbols {
-		if _, err := market.Parse(s); err != nil {
+		sym, err := market.ParseFor(c.Market, s)
+		if err != nil {
 			return fmt.Errorf("config: simbol %q: %w", s, err)
+		}
+		if sym.Market != c.Market {
+			return fmt.Errorf("config: simbol %q adalah pasar %s, sedangkan market=%s", s, sym.Market, c.Market)
 		}
 	}
 	if c.HTTPTimeout <= 0 {

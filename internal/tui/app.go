@@ -64,6 +64,11 @@ type Options struct {
 	// CacheTTL dipakai untuk menandai data stale (CacheAge > TTL).
 	// Nol berarti deteksi stale dimatikan.
 	CacheTTL time.Duration
+	// Market menentukan parser simbol (crypto/idx). Kosong berarti crypto.
+	Market market.Market
+	// NoPersist mematikan penulisan daftar simbol ke config.json (dipakai
+	// saat pasar berasal dari flag sesi, bukan dari file config).
+	NoPersist bool
 }
 
 type tab struct {
@@ -108,6 +113,8 @@ type Model struct {
 	profileName   string
 	chartDays     int
 	cacheTTL      time.Duration
+	market        market.Market
+	noPersist     bool
 }
 
 const (
@@ -135,6 +142,10 @@ func New(opts Options) *Model {
 	if now == nil {
 		now = time.Now
 	}
+	mkt := opts.Market
+	if mkt == "" {
+		mkt = market.Crypto
+	}
 	keys, err := keymap.New(opts.Keys)
 	if err != nil {
 		// Config sudah memvalidasi; jangan gagal start kalau dipanggil langsung.
@@ -151,7 +162,7 @@ func New(opts Options) *Model {
 		spin:        newSpinner(),
 		sidebar:     true,
 		pal:         newPalette(),
-		prompt:      newPrompt(),
+		prompt:      newPrompt(mkt),
 		daysPrompt:  newDaysPrompt(),
 		themePick:   newThemePicker(),
 		now:         now,
@@ -159,15 +170,17 @@ func New(opts Options) *Model {
 		profileName: opts.Profile,
 		chartDays:   opts.ChartDays,
 		cacheTTL:    opts.CacheTTL,
+		market:      mkt,
+		noPersist:   opts.NoPersist,
 	}
 
 	symbols := opts.Symbols
 	if len(symbols) == 0 {
-		symbols = []string{"BTC/IDR", "ETH/IDR", "SOL/IDR"}
+		symbols = market.DefaultSymbols(mkt)
 	}
 	for _, raw := range symbols {
-		sym, err := market.Parse(raw)
-		if err != nil {
+		sym, err := market.ParseFor(mkt, raw)
+		if err != nil || sym.Market != mkt {
 			continue
 		}
 		t := tab{sym: sym, loading: m.loader != nil}
@@ -179,7 +192,12 @@ func New(opts Options) *Model {
 		m.tabs = append(m.tabs, t)
 	}
 	if len(m.tabs) == 0 {
-		sym, _ := market.Parse("BTC/IDR")
+		defaults := market.DefaultSymbols(mkt)
+		if len(defaults) == 0 {
+			defaults = market.DefaultSymbols(market.Crypto)
+			m.market = market.Crypto
+		}
+		sym, _ := market.ParseFor(m.market, defaults[0])
 		t := tab{sym: sym, rep: report.Dummy(sym, now()), ready: true}
 		m.tabs = append(m.tabs, t)
 	}
@@ -398,9 +416,12 @@ func (m *Model) updatePrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if raw == "" {
 			return m, nil
 		}
-		sym, err := market.Parse(raw)
+		sym, err := market.ParseFor(m.market, raw)
 		if err != nil {
 			return m, m.setFlash(err.Error(), true)
+		}
+		if sym.Market != m.market {
+			return m, m.setFlash(fmt.Sprintf("simbol %s adalah pasar %s; jalankan newchronos --market %s", sym.String(), sym.Market, sym.Market), true)
 		}
 		return m, m.openSymbol(sym)
 	}
@@ -567,7 +588,9 @@ func (m *Model) openSymbol(sym market.Symbol) tea.Cmd {
 	m.focus = focusReport
 	m.addLog("buka " + sym.String())
 	if m.configPath != "" {
-		if err := config.MergeSymbols(m.configPath, m.tabSymbols()); err != nil {
+		if m.noPersist {
+			m.addLog("simbol tidak disimpan: pasar dari --market")
+		} else if err := config.MergeSymbolsFor(m.configPath, m.market, m.tabSymbols()); err != nil {
 			m.addLog("simbol tidak disimpan: " + err.Error())
 		}
 	}
@@ -596,8 +619,8 @@ func (m *Model) closeTab() tea.Cmd {
 		m.active = len(m.tabs) - 1
 	}
 	m.addLog("tutup " + name)
-	if m.configPath != "" {
-		if err := config.RemoveSymbol(m.configPath, name); err != nil {
+	if m.configPath != "" && !m.noPersist {
+		if err := config.RemoveSymbolFor(m.configPath, m.market, name); err != nil {
 			m.addLog("simbol tidak dihapus dari config: " + err.Error())
 		}
 	}
@@ -683,12 +706,12 @@ func (m *Model) addLog(s string) {
 	}
 }
 
-// tabSymbols mengembalikan simbol semua tab dalam bentuk kanonik ("BTC/IDR"),
-// dipakai untuk menyimpan daftar simbol ke config.
+// tabSymbols mengembalikan simbol semua tab dalam bentuk kanonik (BTC/IDR
+// untuk kripto, BBCA.JK untuk saham), dipakai untuk menyimpan daftar simbol.
 func (m *Model) tabSymbols() []string {
 	out := make([]string, 0, len(m.tabs))
 	for _, t := range m.tabs {
-		out = append(out, t.sym.String())
+		out = append(out, t.sym.Canonical())
 	}
 	return out
 }

@@ -1,0 +1,179 @@
+package source
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/MinatoAka/NewChronos/internal/market"
+)
+
+func idx(t *testing.T, raw string) market.Symbol {
+	t.Helper()
+	sym, err := market.ParseFor(market.IDX, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sym
+}
+
+func TestYahooCandles(t *testing.T) {
+	var gotPath, gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		if ua := r.Header.Get("User-Agent"); !strings.Contains(ua, "NewChronos") {
+			t.Errorf("User-Agent = %q", ua)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		// Sengaja tidak urut; satu baris null harus dilewati.
+		w.Write([]byte(`{"chart":{"result":[{
+			"meta":{"symbol":"BBCA.JK","gmtoffset":25200},
+			"timestamp":[1796954400,1794448800,1796000000],
+			"indicators":{
+				"quote":[{"open":[100,null,200],"high":[110,null,210],"low":[90,null,190],"close":[100,null,200],"volume":[1000,null,2000]}],
+				"adjclose":[{"adjclose":[50,null,100]}]
+			}
+		}],"error":null}}`))
+	}))
+	defer srv.Close()
+
+	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	rows, err := s.Candles(context.Background(), Request{
+		Symbol: idx(t, "BBCA"),
+		From:   time.Unix(1794448800, 0),
+		To:     time.Unix(1796954400, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("baris = %d, mau 2 (null dilewati)", len(rows))
+	}
+	if rows[0].Date != "2026-11-30" || rows[1].Date != "2026-12-11" {
+		t.Errorf("tanggal = %s, %s", rows[0].Date, rows[1].Date)
+	}
+	// adjclose/close = 0,5: OHLC ikut diskalakan supaya split konsisten.
+	if rows[1].Open != 50 || rows[1].High != 55 || rows[1].Low != 45 || rows[1].Close != 50 {
+		t.Errorf("OHLC adjusted = %+v", rows[1])
+	}
+	if rows[1].Volume != 1000 || rows[1].Pair != "BBCA.JK" {
+		t.Errorf("volume/pair = %+v", rows[1])
+	}
+
+	if gotPath != "/BBCA.JK" {
+		t.Errorf("path = %q", gotPath)
+	}
+	for _, want := range []string{"interval=1d", "period1=1794448800", "period2=1796954400", "includeAdjustedClose=true"} {
+		if !strings.Contains(gotQuery, want) {
+			t.Errorf("query %q tidak memuat %q", gotQuery, want)
+		}
+	}
+}
+
+func TestYahooFallbackOHLC(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"chart":{"result":[{
+			"meta":{"gmtoffset":25200},
+			"timestamp":[1796954400],
+			"indicators":{"quote":[{"open":[null],"high":[null],"low":[null],"close":[10],"volume":[null]}],"adjclose":[{"adjclose":[null]}]}
+		}],"error":null}}`))
+	}))
+	defer srv.Close()
+
+	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	rows, err := s.Candles(context.Background(), Request{
+		Symbol: idx(t, "BBCA"),
+		From:   time.Unix(1796000000, 0),
+		To:     time.Unix(1796954400, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Open != 10 || rows[0].High != 10 || rows[0].Low != 10 || rows[0].Close != 10 {
+		t.Errorf("OHLC fallback = %+v", rows)
+	}
+}
+
+func TestYahooRetries429(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			http.Error(w, "too many", http.StatusTooManyRequests)
+			return
+		}
+		w.Write([]byte(`{"chart":{"result":[{"meta":{"gmtoffset":25200},"timestamp":[1796954400],
+			"indicators":{"quote":[{"open":[1],"high":[1],"low":[1],"close":[1],"volume":[1]}],"adjclose":[{"adjclose":[1]}]}}],"error":null}}`))
+	}))
+	defer srv.Close()
+
+	s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+	rows, err := s.Candles(context.Background(), Request{
+		Symbol: idx(t, "BBCA"),
+		From:   time.Unix(1796000000, 0),
+		To:     time.Unix(1796954400, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || calls.Load() != 2 {
+		t.Errorf("retry 429: rows=%d calls=%d", len(rows), calls.Load())
+	}
+}
+
+func TestYahooErrors(t *testing.T) {
+	cases := map[string]struct {
+		status   int
+		body     string
+		wantData bool
+		wantSub  string
+	}{
+		"no data":  {http.StatusOK, `{"chart":{"result":null,"error":{"code":"Not Found","description":"No data found, symbol may be delisted"}}}`, true, "tidak ada data"},
+		"404 json": {http.StatusNotFound, `{"chart":{"result":null,"error":{"code":"Not Found","description":"No data found, symbol may be delisted"}}}`, true, "tidak ada data"},
+		"http":     {http.StatusNotFound, "nope", false, "HTTP 404"},
+		"kosong":   {http.StatusOK, ``, false, "respons kosong"},
+		"rusak":    {http.StatusOK, `{`, false, "parse JSON"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+
+			s := &Yahoo{Client: srv.Client(), BaseURL: srv.URL}
+			_, err := s.Candles(context.Background(), Request{
+				Symbol: idx(t, "BBCA"),
+				From:   time.Unix(1796000000, 0),
+				To:     time.Unix(1796954400, 0),
+			})
+			if err == nil {
+				t.Fatal("harus error")
+			}
+			if tc.wantData != errors.Is(err, ErrNoData) {
+				t.Errorf("ErrNoData = %v, err = %v", errors.Is(err, ErrNoData), err)
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("error %q tidak memuat %q", err, tc.wantSub)
+			}
+		})
+	}
+}
+
+func TestYahooRejectsNonIDX(t *testing.T) {
+	s := &Yahoo{}
+	btc, _ := market.Parse("BTC")
+	_, err := s.Candles(context.Background(), Request{
+		Symbol: btc,
+		From:   time.Unix(1796000000, 0),
+		To:     time.Unix(1796954400, 0),
+	})
+	if err == nil || !strings.Contains(err.Error(), "IDX") {
+		t.Errorf("err = %v", err)
+	}
+}

@@ -16,7 +16,8 @@ type Request struct {
 	From, To time.Time
 }
 
-// Source adalah antarmuka penyedia data. Implementasi v1: Indodax.
+// Source adalah antarmuka penyedia data. Implementasi: Indodax (kripto)
+// dan Yahoo (saham IDX).
 type Source interface {
 	ID() string
 	Adjusted() bool

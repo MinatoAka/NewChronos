@@ -5,4 +5,4 @@
 package version
 
 // Version adalah versi rilis saat ini, tanpa awalan "v".
-const Version = "0.1.1"
+const Version = "0.2.0"

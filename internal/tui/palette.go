@@ -6,6 +6,8 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/MinatoAka/NewChronos/internal/market"
 )
 
 type paletteItem struct {
@@ -159,13 +161,20 @@ type promptState struct {
 	input       textinput.Model
 }
 
-func newPrompt() promptState {
+func newPrompt(mkt market.Market) promptState {
 	in := textinput.New()
 	in.Placeholder = "BTC, eth/idr, btc/usdt"
 	in.Prompt = "› "
 	in.CharLimit = 24
 	in.Width = 30
-	return promptState{label: "Buka simbol", input: in}
+
+	desc := "Simbol kripto IDR/USDT. Contoh: BTC, eth/idr, btc/usdt"
+	switch mkt {
+	case market.IDX:
+		in.Placeholder = "BBCA, bbca.jk, tlkm"
+		desc = "Saham IDX. Contoh: BBCA, bbca.jk, TLKM:JKT"
+	}
+	return promptState{label: "Buka simbol", description: desc, input: in}
 }
 
 // newDaysPrompt menyiapkan input angka untuk jumlah candle grafik harga.
