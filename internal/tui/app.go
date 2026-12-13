@@ -1727,7 +1727,7 @@ func (m *Model) helpView(areaW, areaH int) string {
 		{"Tampilan", [][2]string{
 			{"ctrl+p → tema", "pilih tema (preview langsung)"},
 			{"ctrl+p → chart days", "jumlah candle grafik (10–365)"},
-			{"ctrl+p → traktir kopi", "buka Saweria di browser"},
+			{"ctrl+p → supported", "buka Saweria di browser (traktir kopi)"},
 			{"--theme NAMA", "tema awal; lihat --list-themes"},
 			{"--plain / --json", "mode non-TUI"},
 			{"--no-color", "monokrom"},

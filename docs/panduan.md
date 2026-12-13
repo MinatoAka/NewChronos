@@ -135,7 +135,7 @@ Keybind utama:
 | `ctrl+x` lalu `r` | Refresh laporan |
 | `ctrl+x` lalu `c` | Informasi cache |
 | `ctrl+x` lalu `e` | Ekspor JSON |
-| `ctrl+p` lalu `Traktir kopi` | Buka halaman Saweria di browser |
+| `ctrl+p` lalu `Supported (Traktir Kopi)` | Buka halaman Saweria di browser |
 | `1` / `2` / `3` | Pindah profil Crypto / IDX / US |
 | `ctrl+x` lalu `p` | Profil berikutnya (Crypto → IDX → US) |
 | `ctrl+c` | Keluar |

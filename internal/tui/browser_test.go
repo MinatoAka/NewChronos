@@ -12,14 +12,15 @@ import (
 )
 
 // TestSaweriaInPalette memastikan item traktir kopi ada di katalog
-// palette dan bisa ditemukan lewat filter "saweria" maupun "kopi".
+// palette dengan label "Supported (Traktir Kopi)" dan tetap bisa
+// ditemukan lewat filter "saweria" (id) maupun "kopi" (label).
 func TestSaweriaInPalette(t *testing.T) {
 	found := false
 	for _, it := range paletteItems(keymap.Default()) {
 		if it.id == "saweria" {
 			found = true
-			if !strings.Contains(it.label, "Saweria") || !strings.Contains(it.label, "Traktir kopi") {
-				t.Errorf("label saweria = %q, mau memuat Traktir kopi/Saweria", it.label)
+			if it.label != "Supported (Traktir Kopi)" {
+				t.Errorf("label saweria = %q, mau %q", it.label, "Supported (Traktir Kopi)")
 			}
 		}
 	}

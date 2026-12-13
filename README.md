@@ -51,7 +51,7 @@ go build -o chronos ./cmd/newchronos
 - **10 tema dan keybind kustom** melalui command palette dan `config.json`.
 - **Output fleksibel** — TUI, plain text, JSON, CSV, dan mode ASCII.
 - **Traktir kopi** — dukung pengembang lewat Saweria dari command palette
-  (`ctrl+p` → Traktir kopi), langsung dibuka di browser.
+  (item *Supported (Traktir Kopi)*), langsung dibuka di browser.
 - **Cache lokal tanpa database**, dengan fallback stale bila sumber gagal.
 
 NewChronos bukan screener, backtester, atau pemberi sinyal beli/jual —

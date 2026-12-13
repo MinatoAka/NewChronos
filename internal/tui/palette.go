@@ -46,7 +46,7 @@ func paletteItems(keys keymap.Map) []paletteItem {
 		{"export_csv", "Ekspor CSV", ""},
 		{"chartdays", "Chart days…", ""},
 		{"theme", "Ganti tema", ""},
-		{"saweria", "Traktir kopi (Saweria)", ""},
+		{"saweria", "Supported (Traktir Kopi)", ""},
 		{"help", "Bantuan", keys.Primary("help")},
 		{"quit", "Keluar", keys.Primary("quit")},
 	}
@@ -91,7 +91,11 @@ func (p *palette) refilter() {
 	q := strings.ToLower(strings.TrimSpace(p.input.Value()))
 	p.filtered = p.filtered[:0]
 	for _, it := range p.all {
-		if q == "" || strings.Contains(strings.ToLower(it.label), q) || strings.Contains(strings.ToLower(it.hint), q) {
+		// id ikut dicari supaya item seperti "Supported (Traktir Kopi)"
+		// tetap ketemu saat pengguna mengetik nama layanannya ("saweria").
+		if q == "" || strings.Contains(strings.ToLower(it.label), q) ||
+			strings.Contains(strings.ToLower(it.hint), q) ||
+			strings.Contains(it.id, q) {
 			p.filtered = append(p.filtered, it)
 		}
 	}
