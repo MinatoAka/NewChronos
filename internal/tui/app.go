@@ -1341,9 +1341,15 @@ func (m *Model) statusView(w int) string {
 	}
 
 	leftW, rightW := ansi.StringWidth(left), ansi.StringWidth(right)
-	if leftW+rightW > w {
-		right = ""
-		rightW = 0
+	if rightW > 0 && leftW+rightW > w {
+		// Hint kanan selalu tampil di lebar >= 76 supaya seragam antar
+		// profil. Sebelumnya hint dibuang bila sisi kiri kepanjangan —
+		// dan note crypto selalu lebih panjang dari stock ("indodax ·
+		// adj tidak" vs "yahoo · adj ya") — sehingga hint hilang khusus
+		// di crypto pada lebar yang sama. Sekarang sisi kirilah yang
+		// dipotong; pesannya tetap utuh lewat toast di body.
+		left = truncate(left, w-rightW)
+		leftW = ansi.StringWidth(left)
 	}
 	if leftW > w {
 		left = truncate(left, w)

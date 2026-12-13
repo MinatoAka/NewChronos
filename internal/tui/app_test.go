@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/MinatoAka/NewChronos/internal/keymap"
+	"github.com/MinatoAka/NewChronos/internal/market"
 	"github.com/MinatoAka/NewChronos/internal/report"
 	"github.com/MinatoAka/NewChronos/internal/version"
 )
@@ -167,6 +168,47 @@ func TestSidebarFooter(t *testing.T) {
 	}
 	if got := lines[len(lines)-2]; !strings.Contains(got, "v"+version.Version) {
 		t.Errorf("baris kedua terakhir = %q, mau versi v%s", got, version.Version)
+	}
+}
+
+// TestStatusHintsUniformAcrossProfiles mengunci bug lama: hint kanan
+// status bar ("? help  ctrl+p cmd  ctrl+x leader") hilang khusus di
+// profil crypto, karena note crypto ("indodax · adj tidak") lebih
+// panjang dari stock ("yahoo · adj ya") sehingga hint terdesak keluar
+// di lebar 76-80 — padahal perilaku UI harus seragam antar profil.
+func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
+	makeModel := func(mkt market.Market, source string, adjusted bool) *Model {
+		m := newTest(100, 30)
+		if mkt == market.IDX {
+			m.switchProfile(market.IDX)
+		}
+		m.flash = ""
+		tab := m.activeTab()
+		rep := report.Dummy(tab.sym, fixed)
+		rep.Source = source
+		rep.Adjusted = adjusted
+		rep.CacheAge = 3 * time.Minute
+		tab.rep = rep
+		tab.ready, tab.loading, tab.err = true, false, nil
+		return m
+	}
+	models := map[string]*Model{
+		"crypto": makeModel(market.Crypto, "indodax", false),
+		"stock":  makeModel(market.IDX, "yahoo", true),
+	}
+	for _, w := range []int{76, 80, 100} {
+		for name, m := range models {
+			view := m.statusView(w)
+			got := ansi.Strip(view)
+			for _, hint := range []string{"? help", "ctrl+p cmd", "ctrl+x leader"} {
+				if !strings.Contains(got, hint) {
+					t.Errorf("lebar %d profil %s: hint %q hilang dari status bar: %q", w, name, hint, strings.TrimSpace(got))
+				}
+			}
+			if width := ansi.StringWidth(view); width != w {
+				t.Errorf("lebar %d profil %s: status bar = %d kolom", w, name, width)
+			}
+		}
 	}
 }
 
