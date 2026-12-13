@@ -16,7 +16,7 @@ Yahoo universal lain) dalam satu tampilan: grafik harga, SMA, EMA dan cross,
 support/resistance mingguan, serta seasonality bulanan.
 
 > [!NOTE]
-> Versi 0.2.6 mendukung kripto dengan quote **IDR** dan **USDT** melalui
+> Versi 0.2.7 mendukung kripto dengan quote **IDR** dan **USDT** melalui
 > Indodax, plus saham lokal **IDX** dan saham **US**/ticker Yahoo universal
 > melalui Yahoo Finance dengan adjusted close. Sidebar TUI juga
 > menampilkan sysinfo mini ala neofetch (OS, RAM, CPU, uptime).
@@ -36,7 +36,9 @@ support/resistance mingguan, serta seasonality bulanan.
 - **Seasonality bulanan** berdasarkan mean, median, win rate, dan jumlah data
   per bulan, lengkap dengan insight bulan terbaik, terburuk, dan paling
   konsisten. Winrate bulan paling konsisten tampil sebagai donat braille
-  dengan angka di tengah; saat sidebar aktif, donat mini pindah ke sidebar.
+  dengan angka di tengah. Saat sidebar aktif, grafik seasonality
+  disembunyikan dan tabelnya tampil sebagai teks biasa lengkap dengan kolom
+  win.
 - **Sparkline tren mini** di samping setiap simbol pada sidebar TUI.
 - **Sysinfo mini ala neofetch** di kaki sidebar: OS, bar RAM `▰▰▱▱`
   (persen usage + total), CPU proses/sistem, dan uptime — dibaca lokal
@@ -95,24 +97,24 @@ S&R mingguan · 52 minggu · tol 1,0% · cluster 2,0%
 
 Seasonality · 5 tahun · 60 bulan
   skala ±16,2% · ◆ median
-Mar  ··························███████████◆███▌···········  μ +9,2%  m  +6,8%  n=5  win 80%
-Okt  ··························█████████████◆█············  μ +9,0%  m  +8,0%  n=5  win 60%
-Jul  ··························███████████▌◆··············  μ +6,7%  m  +7,3%  n=5  win 80%
-Feb  ··························████◆███▌··················  μ +4,7%  m  +2,2%  n=5  win 60%
-Sep  ··························████████◆··················  μ +4,7%  m  +5,1%  n=5  win 80%
-Jan  ··························███◆██▌····················  μ +3,7%  m  +1,7%  n=5  win 60%
-Apr  ··························█◆·························  μ +0,3%  m  +0,8%  n=5  win 60%
-Mei  ·························◆█··························  μ -0,4%  m  -0,9%  n=5  win 40%
-Des  ······················◆████··························  μ -2,2%  m  -2,6%  n=5  win 40%
-Nov  ◆······················████··························  μ -2,2%  m -16,2%  n=5  win 40%
-Agu  ···········◆·······▐███████··························  μ -4,2%  m  -9,6%  n=5  win 20%
-Jun  ··········▐█████◆██████████··························  μ -9,8%  m  -6,5%  n=5  win 40%
+Mar  ··························███████████◆███▌···········  μ +9,2%  m  +6,8%  n=5
+Okt  ··························█████████████◆█············  μ +9,0%  m  +8,0%  n=5
+Jul  ··························███████████▌◆··············  μ +6,7%  m  +7,3%  n=5
+Feb  ··························████◆███▌··················  μ +4,7%  m  +2,2%  n=5
+Sep  ··························████████◆··················  μ +4,7%  m  +5,1%  n=5
+Jan  ··························███◆██▌····················  μ +3,7%  m  +1,7%  n=5
+Apr  ··························█◆·························  μ +0,3%  m  +0,8%  n=5
+Mei  ·························◆█··························  μ -0,4%  m  -0,9%  n=5
+Des  ······················◆████··························  μ -2,2%  m  -2,6%  n=5
+Nov  ◆······················████··························  μ -2,2%  m -16,2%  n=5
+Agu  ···········◆·······▐███████··························  μ -4,2%  m  -9,6%  n=5
+Jun  ··········▐█████◆██████████··························  μ -9,8%  m  -6,5%  n=5
 
       ⢠⣤⣤⣀     
       ⠸⠿⣿⣿⣷⣄   
 ⢠⣀⡀      ⠹⣿⣿⡆    • Paling cuan (mean): Mar (+9,2%)
 ⢸⣿⣿  80%  ⣿⣿⡇    • Paling rugi (mean): Jun (-9,8%)
-⠸⣿⣿⣆     ⣰⣿⣿⠇    • Paling konsisten (winrate): Mar (80%)
+⠸⣿⣿⣆     ⣰⣿⣿⠇    • Paling konsisten (winrate): Mar
  ⠙⢿⣿⣿⣶⣶⣶⣿⣿⡿⠋   
    ⠉⠛⠛⠛⠛⠛⠉     
 

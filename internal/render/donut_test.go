@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -81,7 +82,7 @@ func TestDonutNarrowWidth(t *testing.T) {
 	}
 }
 
-func TestSeasonDonutBesideInsight(t *testing.T) {
+func TestSeasonGraphWithDonut(t *testing.T) {
 	rep := dummy(t)
 	o := Options{Width: 100}
 	lines := o.seasonLines(rep, 100)
@@ -98,27 +99,53 @@ func TestSeasonDonutBesideInsight(t *testing.T) {
 	if !braille {
 		t.Errorf("donat harus braille di mode unicode:\n%s", joined)
 	}
+	// Kolom win pindah ke donat, jadi tabel tidak menulisnya lagi.
+	if strings.Contains(joined, "win ") {
+		t.Errorf("kolom win masih ada padahal donat tampil:\n%s", joined)
+	}
+	// Angka winrate cukup di dalam donat, bukan di bullet.
+	steady := fmt.Sprintf("(%.0f%%)", rep.Insight.SteadyWin)
+	for _, ln := range lines {
+		if strings.Contains(ln, "Paling konsisten") && strings.Contains(ln, steady) {
+			t.Errorf("bullet mengulang winrate %s:\n%s", steady, ln)
+		}
+	}
 }
 
-func TestSeasonDonutHidden(t *testing.T) {
+func TestSeasonGraphHidden(t *testing.T) {
 	rep := dummy(t)
-	o := Options{Width: 100, HideDonut: true}
-	joined := strings.Join(o.seasonLines(rep, 100), "\n")
+	o := Options{Width: 100, HideSeasonGraph: true}
+	lines := o.seasonLines(rep, 100)
+	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "Paling konsisten") {
 		t.Fatalf("blok insight hilang:\n%s", joined)
 	}
 	for _, r := range joined {
 		if r >= 0x2800 && r <= 0x28FF {
-			t.Fatalf("HideDonut masih menggambar braille:\n%s", joined)
+			t.Fatalf("HideSeasonGraph masih menggambar braille:\n%s", joined)
 		}
+	}
+	if strings.Contains(joined, "skala ") || strings.Contains(joined, "█") {
+		t.Errorf("grafik seasonality masih tampil:\n%s", joined)
+	}
+	// Tanpa grafik, winrate kembali jadi teks biasa.
+	if !strings.Contains(joined, "win ") {
+		t.Errorf("kolom win harus muncul dalam mode teks:\n%s", joined)
+	}
+	steady := fmt.Sprintf("(%.0f%%)", rep.Insight.SteadyWin)
+	if !strings.Contains(joined, steady) {
+		t.Errorf("bullet harus memuat winrate %s tanpa donat:\n%s", steady, joined)
 	}
 }
 
 func TestSeasonDonutNeedsWidth(t *testing.T) {
 	rep := dummy(t)
-	// Di lebar sempit donat dilewati, teks tetap tampil.
-	joined := strings.Join(Options{Width: 60}.seasonLines(rep, 60), "\n")
+	// Di lebar sempit donat dilewati, winrate jatuh ke teks.
+	joined := strings.Join(Options{Width: 36}.seasonLines(rep, 36), "\n")
 	if !strings.Contains(joined, "Paling cuan") {
 		t.Fatalf("insight harus tetap tampil di lebar sempit:\n%s", joined)
+	}
+	if !strings.Contains(joined, "win ") {
+		t.Errorf("tanpa donat kolom win harus tampil:\n%s", joined)
 	}
 }

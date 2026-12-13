@@ -33,9 +33,11 @@ type Options struct {
 	Width  int
 	Styles Styles
 	ASCII  bool
-	// HideDonut menyembunyikan donat seasonality dari laporan. TUI
-	// memakainya saat sidebar tampil: donat pindah ke sidebar mini.
-	HideDonut bool
+	// HideSeasonGraph menyembunyikan grafik seasonality (bar bulanan dan
+	// donat winrate). Tabel tetap tampil sebagai teks, termasuk kolom win.
+	// TUI memakainya saat sidebar aktif supaya pane laporan tidak penuh
+	// grafik.
+	HideSeasonGraph bool
 }
 
 func (o Options) width() int {
@@ -391,6 +393,30 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 	rows := append([]report.SeasonRow(nil), r.Season.Rows...)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Mean > rows[j].Mean })
 
+	ins := r.Insight
+	bestText, worstText := "", ""
+	steadyShort, steadyFull := "", ""
+	if ins.HasBest {
+		bestText = fmt.Sprintf("Paling cuan (mean): %s (%s)", Month(int(ins.BestMonth)), Pct(ins.BestMean, true))
+	}
+	if ins.HasWorst {
+		worstText = fmt.Sprintf("Paling rugi (mean): %s (%s)", Month(int(ins.WorstMonth)), Pct(ins.WorstMean, true))
+	}
+	if ins.HasSteady {
+		steadyShort = fmt.Sprintf("Paling konsisten (winrate): %s", Month(int(ins.SteadyMonth)))
+		steadyFull = fmt.Sprintf("%s (%.0f%%)", steadyShort, ins.SteadyWin)
+	}
+
+	// Donat adalah representasi grafis winrate. Kalau grafik seasonality
+	// disembunyikan (sidebar aktif), winrate kembali jadi teks biasa.
+	var donut []string
+	if !o.HideSeasonGraph && ins.HasSteady {
+		if lines, ok := o.seasonWithDonut(bestText, worstText, steadyShort, ins.SteadyWin, w); ok {
+			donut = lines
+		}
+	}
+	showWin := len(donut) == 0
+
 	// Kolom angka dibuat selebar nilai terlebar supaya semua baris rata.
 	meanStrs := make([]string, len(rows))
 	medStrs := make([]string, len(rows))
@@ -414,18 +440,24 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 	}
 	for i, row := range rows {
 		n := fmt.Sprintf("n=%d", row.N)
-		metrics[i] = fmt.Sprintf("%s %*s  %s %*s  %-*s  win %2.0f%%",
+		metrics[i] = fmt.Sprintf("%s %*s  %s %*s  %-*s",
 			meanLbl, meanW, meanStrs[i],
 			medLbl, medW, medStrs[i],
-			nW, n, row.Winrate)
+			nW, n)
+		if showWin {
+			metrics[i] += fmt.Sprintf("  win %2.0f%%", row.Winrate)
+		}
 		metricsW = max(metricsW, lipgloss.Width(metrics[i]))
 	}
 
 	// Lebar bar mengikuti sisa ruang setelah kolom bulan dan metrik.
-	barW := w - 3 - 2 - 2 - metricsW
-	halfW := clamp((barW-1)/2, 0, 26)
-	if halfW < 4 {
-		halfW = 0
+	halfW := 0
+	if !o.HideSeasonGraph {
+		barW := w - 3 - 2 - 2 - metricsW
+		halfW = clamp((barW-1)/2, 0, 26)
+		if halfW < 4 {
+			halfW = 0
+		}
 	}
 	if halfW > 0 {
 		marker, plus := "◆", "±"
@@ -445,7 +477,9 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 				fmt.Sprintf("%s %s", meanLbl, Pct(row.Mean, true)),
 				fmt.Sprintf("%s %s", medLbl, Pct(row.Median, true)),
 				fmt.Sprintf("n=%d", row.N),
-				fmt.Sprintf("win %.0f%%", row.Winrate),
+			}
+			if showWin {
+				parts = append(parts, fmt.Sprintf("win %.0f%%", row.Winrate))
 			}
 			wrapped := wrapPartsPlain(parts, w-5, "  ")
 			for i, ln := range wrapped {
@@ -463,26 +497,10 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 	if len(out) > 0 {
 		out = append(out, "")
 	}
-	ins := r.Insight
-	bestText, worstText, steadyText := "", "", ""
-	if ins.HasBest {
-		bestText = fmt.Sprintf("Paling cuan (mean): %s (%s)", Month(int(ins.BestMonth)), Pct(ins.BestMean, true))
+	if len(donut) > 0 {
+		return append(out, donut...)
 	}
-	if ins.HasWorst {
-		worstText = fmt.Sprintf("Paling rugi (mean): %s (%s)", Month(int(ins.WorstMonth)), Pct(ins.WorstMean, true))
-	}
-	if ins.HasSteady {
-		steadyText = fmt.Sprintf("Paling konsisten (winrate): %s (%.0f%%)", Month(int(ins.SteadyMonth)), ins.SteadyWin)
-	}
-
-	// Donat menempel di kiri blok insight; kalau ruang tidak cukup atau
-	// sidebar sedang menampilkannya, teks dirender penuh selebar w.
-	if ins.HasSteady && !o.HideDonut {
-		if lines, ok := o.seasonWithDonut(bestText, worstText, steadyText, ins.SteadyWin, w); ok {
-			return append(out, lines...)
-		}
-	}
-	for _, text := range []string{bestText, worstText, steadyText} {
+	for _, text := range []string{bestText, worstText, steadyFull} {
 		if text == "" {
 			continue
 		}
