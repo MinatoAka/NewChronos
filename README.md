@@ -113,8 +113,11 @@ NewChronos/
 │   ├── tui/              # Antarmuka Bubble Tea
 │   └── version/          # Versi rilis aplikasi
 ├── docs/                 # Panduan, konfigurasi, dan contoh output
+├── .github/              # Workflow CI, template issue/PR, CODEOWNERS, funding
 ├── config.json           # Konfigurasi utama siap pakai (tanpa kredensial)
 ├── CODE_OF_CONDUCT.md    # Kode etik komunitas
+├── CONTRIBUTING.md       # Panduan kontribusi
+├── SECURITY.md           # Kebijakan keamanan
 ├── .gitignore
 └── README.md
 ```
@@ -134,7 +137,9 @@ dan tanpa memanggil jaringan nyata.
 
 Diskusi, issue, dan pull request mengikuti [Kode Etik Komunitas](CODE_OF_CONDUCT.md)
 kami — singkatnya: bersikap ramah, kritik yang membangun, dan jangan
-membagikan kredensial/info pribadi siapa pun.
+membagikan kredensial/info pribadi siapa pun. Cara berkontribusi ada di
+[Panduan Kontribusi](CONTRIBUTING.md), dan kerentanan keamanan
+dilaporkan secara privat sesuai [Kebijakan Keamanan](SECURITY.md).
 
 ## Lisensi
 

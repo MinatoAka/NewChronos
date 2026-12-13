@@ -1,0 +1,17 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 Panduan Penggunaan
+    url: https://github.com/MinatoAka/NewChronos/blob/main/docs/panduan.md
+    about: Cara pakai TUI, mode output, tema, dan keybind — pertanyaan umum biasanya terjawab di sini.
+  - name: ⚙️ Dokumentasi Konfigurasi
+    url: https://github.com/MinatoAka/NewChronos/blob/main/docs/konfigurasi.md
+    about: Field config.json, sumber data Indodax/Yahoo, dan perilaku cache.
+  - name: 🤝 Kode Etik Komunitas
+    url: https://github.com/MinatoAka/NewChronos/blob/main/CODE_OF_CONDUCT.md
+    about: Aturan interaksi di repository ini sebelum membuka issue/diskusi.
+  - name: 🔒 Laporkan Kerentanan Keamanan (privat)
+    url: https://github.com/MinatoAka/NewChronos/security/advisories/new
+    about: Jangan laporkan kerentanan lewat issue publik — lihat SECURITY.md.
+  - name: 🏷️ Rilis dan Catatan Perubahan
+    url: https://github.com/MinatoAka/NewChronos/releases
+    about: Daftar rilis stable beserta isi perubahannya.

@@ -1,0 +1,37 @@
+name: Usulan Fitur
+description: Usulkan fitur atau peningkatan untuk NewChronos
+title: "[Fitur]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Ringkasan usulan
+      description: Jelaskan singkat fitur/perubahan yang diusulkan.
+      placeholder: "Contoh: tampilkan umur cache dalam jam bila lebih dari 1 hari"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Masalah / kebutuhan
+      description: Situasi apa yang membuatmu membutuhkan ini? Gunakan contoh konkret sebisa mungkin.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Usulan solusi
+      description: Bagaimana fitur ini sebaiknya bekerja menurutmu? Boleh sertakan contoh tampilan/perintah.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatif yang dipertimbangkan
+      description: Jalan lain yang sudah kamu coba/pikirkan beserta alasannya (boleh kosong).
+  - type: textarea
+    id: context
+    attributes:
+      label: Konteks tambahan
+      description: Informasi lain yang membantu maintainer menilai usulan ini.

@@ -1,0 +1,61 @@
+name: Laporan Bug
+description: Laporkan masalah pada NewChronos supaya bisa diperbaiki
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Ringkasan masalah
+      description: Jelaskan singkat masalahnya dalam satu-dua kalimat.
+      placeholder: "Contoh: hint kanan status bar hilang di profil crypto pada lebar 80 kolom"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Langkah reproduksi
+      description: Urutan langkah yang bisa diikuti orang lain untuk melihat masalah yang sama.
+      placeholder: |
+        1. Jalankan `./chronos BTC --plain` / buka TUI...
+        2. ...
+        3. Masalah muncul di...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Perilaku yang diharapkan
+      description: Menurutmu seharusnya yang terjadi apa?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Perilaku aktual
+      description: Yang benar-benar terjadi berbeda bagaimana?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versi
+      description: Commit yang dijalankan (pengguna umumnya memakai clone `main` terbaru).
+      placeholder: "newchronos 0.2.11 @ 1ed3506"
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Sistem operasi / terminal
+      options:
+        - Linux (desktop/WSL)
+        - Android / Termux
+        - macOS
+        - Windows
+        - Lainnya
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Konteks tambahan
+      description: "Ukuran layar (bila masalah tampilan), profil yang dipakai, cuplikan output --plain bila membantu. JANGAN tempel kredensial/API key."
