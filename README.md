@@ -114,6 +114,7 @@ NewChronos/
 │   └── version/          # Versi rilis aplikasi
 ├── docs/                 # Panduan, konfigurasi, dan contoh output
 ├── config.json           # Konfigurasi utama siap pakai (tanpa kredensial)
+├── CODE_OF_CONDUCT.md    # Kode etik komunitas
 ├── .gitignore
 └── README.md
 ```
@@ -128,6 +129,12 @@ go test ./...
 
 Seluruh test berjalan offline (`httptest` + cache sementara), tanpa API key
 dan tanpa memanggil jaringan nyata.
+
+## Komunitas
+
+Diskusi, issue, dan pull request mengikuti [Kode Etik Komunitas](CODE_OF_CONDUCT.md)
+kami — singkatnya: bersikap ramah, kritik yang membangun, dan jangan
+membagikan kredensial/info pribadi siapa pun.
 
 ## Lisensi
 
