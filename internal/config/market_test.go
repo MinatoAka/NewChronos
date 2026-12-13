@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,5 +165,215 @@ func TestMergeRemoveSymbolsForIdx(t *testing.T) {
 	}
 	if got := strings.Join(cfg.Symbols, ","); got != "TLKM.JK" {
 		t.Errorf("setelah hapus = %q", got)
+	}
+}
+
+// TestSymbolsStoredPerProfile memastikan simbol IDX/US tersimpan di
+// profilnya sendiri di config.json, bukan hanya sesi: file tetap
+// market=crypto dengan top-level symbols kripto, sementara
+// profiles.stock.symbols dan profiles.us.symbols terisi sendiri.
+func TestSymbolsStoredPerProfile(t *testing.T) {
+	path := writeMarketConfig(t, `{
+		"market": "crypto",
+		"symbols": ["BTC/IDR"],
+		"profile": "crypto"
+	}`)
+	if err := MergeSymbolsFor(path, market.IDX, []string{"BBCA", "TLKM.JK"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := MergeSymbolsFor(path, market.US, []string{"^GSPC", "AAPL"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := MergeSymbolsFor(path, market.Crypto, []string{"ETH/IDR"}); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Market != market.Crypto {
+		t.Errorf("market file tidak boleh berubah dari crypto, dapat %s", cfg.Market)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,ETH/IDR" {
+		t.Errorf("symbols aktif (crypto) = %q", got)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.IDX), ","); got != "BBCA.JK,TLKM.JK" {
+		t.Errorf("symbols IDX tersimpan = %q", got)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.US), ","); got != "^GSPC,AAPL" {
+		t.Errorf("symbols US tersimpan = %q", got)
+	}
+	if got := strings.Join(cfg.Profiles["stock"].Symbols, ","); got != "BBCA.JK,TLKM.JK" {
+		t.Errorf("profiles.stock.symbols = %q", got)
+	}
+	if got := strings.Join(cfg.Profiles["us"].Symbols, ","); got != "^GSPC,AAPL" {
+		t.Errorf("profiles.us.symbols = %q", got)
+	}
+
+	// Hapus di profil IDX hanya menyentuh daftar IDX.
+	if err := RemoveSymbolFor(path, market.IDX, "bbca"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.IDX), ","); got != "TLKM.JK" {
+		t.Errorf("symbols IDX setelah hapus = %q", got)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,ETH/IDR" {
+		t.Errorf("symbols crypto setelah hapus IDX = %q", got)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.US), ","); got != "^GSPC,AAPL" {
+		t.Errorf("symbols US setelah hapus IDX = %q", got)
+	}
+
+	// UseMarket memakai daftar tersimpan profil tujuan, bukan hardcode.
+	cfg.UseMarket(market.IDX)
+	if got := strings.Join(cfg.Symbols, ","); got != "TLKM.JK" {
+		t.Errorf("Symbols setelah UseMarket(idx) = %q, mau daftar tersimpan profil stock", got)
+	}
+}
+
+// TestLoadProfileSymbolsSeed memastikan daftar di profiles.<profil>.symbols
+// terbaca walau top-level symbols tidak ada untuk profil itu.
+func TestLoadProfileSymbolsSeed(t *testing.T) {
+	path := writeMarketConfig(t, `{
+		"market": "crypto",
+		"symbols": ["BTC/IDR"],
+		"profiles": {
+			"stock": {"symbols": ["GOTO.JK"]},
+			"us": {"symbols": ["^DJI"]}
+		}
+	}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.IDX), ","); got != "GOTO.JK" {
+		t.Errorf("SymbolsFor(IDX) = %q", got)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.US), ","); got != "^DJI" {
+		t.Errorf("SymbolsFor(US) = %q", got)
+	}
+	cfg.UseMarket(market.US)
+	if got := strings.Join(cfg.Symbols, ","); got != "^DJI" {
+		t.Errorf("Symbols setelah UseMarket(us) = %q", got)
+	}
+}
+
+// TestProfileSymbolsCanonical memastikan skema diseragamkan: daftar
+// profil (profiles.<profil>.symbols) satu-satunya sumber kanonik
+// untuk semua pasar. Top-level "symbols" lama hanya fallback migrasi
+// — dipakai Load/Merge saat profil belum punya daftar — dan dihapus
+// dari file begitu daftar profilnya disimpan.
+func TestProfileSymbolsCanonical(t *testing.T) {
+	// File lama pola top-level saja: migrasi ke profil saat disimpan.
+	path := writeMarketConfig(t, `{
+		"market": "crypto",
+		"symbols": ["BTC/IDR", "DOGE/IDR"],
+		"profile": "crypto"
+	}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,DOGE/IDR" {
+		t.Fatalf("Load migrasi top-level lama: %q", got)
+	}
+	if err := MergeSymbolsFor(path, market.Crypto, []string{"XRP/IDR"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,DOGE/IDR,XRP/IDR" {
+		t.Errorf("setelah migrasi = %q", got)
+	}
+	assertNoTopLevelSymbols(t, path)
+
+	// Kedua daftar ada dan berbeda: profil yang kanonik dan menang.
+	path = writeMarketConfig(t, `{
+		"market": "crypto",
+		"symbols": ["BTC/IDR", "DOGE/IDR"],
+		"profile": "crypto",
+		"profiles": {"crypto": {"symbols": ["BTC/IDR", "SOL/IDR"]}}
+	}`)
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,SOL/IDR" {
+		t.Fatalf("Load harus memakai daftar profil kanonik: %q", got)
+	}
+	if err := MergeSymbolsFor(path, market.Crypto, []string{"XRP/IDR"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,SOL/IDR,XRP/IDR" {
+		t.Errorf("merge harus dari daftar profil: %q", got)
+	}
+	assertNoTopLevelSymbols(t, path)
+
+	if err := RemoveSymbolFor(path, market.Crypto, "SOL/IDR"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR,XRP/IDR" {
+		t.Errorf("setelah hapus: %q", got)
+	}
+}
+
+func assertNoTopLevelSymbols(t *testing.T, path string) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(b, &top); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := top["symbols"]; ok {
+		t.Errorf("top-level symbols harus hilang setelah migrasi ke profil:\n%s", b)
+	}
+}
+
+// TestUseMarketPreservesActiveSymbols memastikan daftar aktif hasil
+// edit (top-level pola lama) tidak tertimpa hardcode profil saat
+// pindah pasar dan kembali lagi.
+func TestUseMarketPreservesActiveSymbols(t *testing.T) {
+	cfg := Default()
+	cfg.Symbols = []string{"DOGE/IDR"}
+	cfg.UseMarket(market.Crypto)
+	if got := strings.Join(cfg.Symbols, ","); got != "DOGE/IDR" {
+		t.Fatalf("UseMarket pasar sama tidak boleh menimpa Symbols: %q", got)
+	}
+	cfg.UseMarket(market.IDX)
+	if got := cfg.Symbols[0]; got != "BBCA.JK" {
+		t.Fatalf("UseMarket(idx) tanpa daftar tersimpan = %q, mau bawaan BBCA.JK", got)
+	}
+	cfg.UseMarket(market.Crypto)
+	if got := strings.Join(cfg.Symbols, ","); got != "DOGE/IDR" {
+		t.Errorf("kembali ke crypto harus daftar aktif semula: %q", got)
+	}
+}
+
+func TestLoadRejectsMixedProfileSymbols(t *testing.T) {
+	path := writeMarketConfig(t, `{
+		"market": "crypto",
+		"symbols": ["BTC/IDR"],
+		"profiles": {"stock": {"symbols": ["^GSPC"]}}
+	}`)
+	if _, err := Load(path); err == nil {
+		t.Fatal("simbol US di profil stock harus error")
 	}
 }

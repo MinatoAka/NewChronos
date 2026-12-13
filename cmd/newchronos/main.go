@@ -126,7 +126,9 @@ func run(argv []string) int {
 	if *cacheTo != "" {
 		cfg.CachePath = *cacheTo
 	}
-	persistSymbols := true
+	// Pasar dari flag/argumen menentukan profil awal sesi, tapi daftar
+	// simbol tetap disimpan per profil (profiles.<profil>.symbols)
+	// tanpa mengubah market/top-level symbols di config.
 	if *marketFlag != "" {
 		m, err := market.ParseMarket(*marketFlag)
 		if err != nil {
@@ -135,20 +137,15 @@ func run(argv []string) int {
 		}
 		if m != cfg.Market {
 			cfg.UseMarket(m)
-			// Pasar dari flag hanya untuk sesi ini; jangan menulis daftar simbol
-			// ke config yang pasarnya berbeda.
-			persistSymbols = false
 		}
 	} else if cfg.Market != market.IDX && market.LooksIDX(raw) {
-		// Sufiks .JK/:JKT tidak ambigu: langsung buka sesi saham untuk
-		// perintah ini tanpa mengubah config kripto di disk.
+		// Sufiks .JK/:JKT tidak ambigu: langsung buka profil IDX untuk
+		// perintah ini tanpa mengubah pasar aktif di config.
 		cfg.UseMarket(market.IDX)
-		persistSymbols = false
 	} else if cfg.Market != market.US && market.LooksUS(raw) {
-		// Bentuk US eksplisit (.US/$/NASDAQ) juga langsung membuka sesi
-		// Yahoo universal untuk perintah ini.
+		// Bentuk US eksplisit (.US/$/NASDAQ) juga langsung membuka
+		// profil Yahoo universal untuk perintah ini.
 		cfg.UseMarket(market.US)
-		persistSymbols = false
 	}
 	if *chartDays > 0 {
 		p := cfg.Profiles[cfg.Profile]
@@ -164,7 +161,7 @@ func run(argv []string) int {
 		fmt.Fprintln(os.Stderr, "newchronos:", w)
 	}
 	// Loader memilih sumber per simbol: kripto selalu Indodax, saham IDX/US
-	// selalu Yahoo, dipakai oleh tab profil Crypto/Stock/US di TUI.
+	// selalu Yahoo, dipakai oleh tab profil Crypto/IDX/US di TUI.
 	yahooSrc := source.NewYahoo(cfg.HTTPTimeout)
 	loader := job.NewMultiLoader(map[market.Market]source.Source{
 		market.Crypto: source.NewIndodax(cfg.HTTPTimeout),
@@ -216,11 +213,16 @@ func run(argv []string) int {
 			themeName = cfg.Theme
 		}
 		opts := tui.Options{
-			Theme:      themeName,
-			NoColor:    noCol,
-			ASCII:      *ascii,
-			Market:     cfg.Market,
-			Symbols:    cfg.Symbols,
+			Theme:   themeName,
+			NoColor: noCol,
+			ASCII:   *ascii,
+			Market:  cfg.Market,
+			Symbols: cfg.Symbols,
+			SymbolsByMarket: map[market.Market][]string{
+				market.Crypto: cfg.SymbolsFor(market.Crypto),
+				market.IDX:    cfg.SymbolsFor(market.IDX),
+				market.US:     cfg.SymbolsFor(market.US),
+			},
 			Loader:     loader,
 			Keys:       cfg.Keys,
 			ConfigPath: *cfgPath,
@@ -232,7 +234,6 @@ func run(argv []string) int {
 				market.IDX:    cfg.Profiles["stock"].CacheTTL,
 				market.US:     cfg.Profiles["us"].CacheTTL,
 			},
-			NoPersist: !persistSymbols,
 		}
 		if raw != "" {
 			sym, err := market.ParseFor(cfg.Market, raw)
@@ -325,7 +326,7 @@ Flag:
 Keybind TUI (default, bisa diganti lewat "keys" di config):
   ctrl+p             command palette / ganti tema
   ctrl+x             leader (n w b p r c e q, panah kiri/kanan)
-  1 / 2 / 3          profil Crypto / Stock / US (ctrl+x p profil berikutnya)
+  1 / 2 / 3          profil Crypto / IDX / US (ctrl+x p profil berikutnya)
   ?                  bantuan
   tab / shift+tab    tab simbol berikutnya / sebelumnya di profil aktif
   j k g G            scroll

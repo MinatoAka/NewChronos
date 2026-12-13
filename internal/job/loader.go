@@ -313,8 +313,14 @@ func profileLabel(p config.Profile) string {
 	for i, v := range p.SMA {
 		parts[i] = strconv.Itoa(v)
 	}
-	if len(parts) == 0 {
-		return p.Name
+	// Nama tampil mengikuti pasarnya: profil config "stock" tampil
+	// sebagai IDX supaya konsisten dengan label tab Crypto/IDX/US.
+	name := p.Name
+	if name == "stock" {
+		name = "IDX"
 	}
-	return fmt.Sprintf("%s %s · ema %d/%d", p.Name, strings.Join(parts, "/"), p.EMAFast, p.EMASlow)
+	if len(parts) == 0 {
+		return name
+	}
+	return fmt.Sprintf("%s %s · ema %d/%d", name, strings.Join(parts, "/"), p.EMAFast, p.EMASlow)
 }

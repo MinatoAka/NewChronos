@@ -7,7 +7,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/MinatoAka/NewChronos/internal/keymap"
 	"github.com/MinatoAka/NewChronos/internal/report"
 	"github.com/MinatoAka/NewChronos/internal/version"
 )
@@ -187,6 +189,37 @@ func TestReportLinesHideDupMeta(t *testing.T) {
 	}
 	if !strings.Contains(joined, "profil crypto") {
 		t.Errorf("profil bukan duplikasi footer, harus tetap tampil:\n%s", joined)
+	}
+}
+
+// TestPaletteShortcutColumnAligned memastikan semua shortcut di palette
+// berakhir di kolom yang sama, termasuk baris "Buka simbol…" yang
+// labelnya berelipsis, di lebar layar normal maupun sempit.
+func TestPaletteShortcutColumnAligned(t *testing.T) {
+	if got := paletteItems(keymap.Default())[0].hint; got != "ctrl+x n" {
+		t.Fatalf("hint Buka simbol = %q, mau %q", got, "ctrl+x n")
+	}
+
+	th := NewTheme("dark", true, false)
+	for _, w := range []int{40, 80} {
+		p := newPalette(keymap.Default())
+		p.show()
+		visible := p.filtered
+		if len(visible) > 8 {
+			visible = visible[:8]
+		}
+		ends := map[int]bool{}
+		for _, ln := range strings.Split(ansi.Strip(p.view(th, w, 24)), "\n") {
+			trimmed := strings.TrimRight(ln, " │")
+			for _, it := range visible {
+				if it.hint != "" && strings.HasSuffix(trimmed, it.hint) {
+					ends[ansi.StringWidth(trimmed)] = true
+				}
+			}
+		}
+		if len(ends) != 1 {
+			t.Errorf("lebar %d: ujung shortcut tidak sejajar, posisi akhir = %v", w, ends)
+		}
 	}
 }
 

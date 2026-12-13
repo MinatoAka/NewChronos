@@ -44,6 +44,10 @@ type Options struct {
 	// laporan tidak terlalu pendek. Mode --plain tidak punya footer,
 	// jadi semua item tetap tampil di sana.
 	HideDupMeta bool
+	// Title menimpa baris judul pertama laporan (default symbol).
+	// TUI memakainya untuk menampilkan nama lengkap saham di dalam
+	// laporan, sementara header atas dan mode --plain tetap symbol.
+	Title string
 }
 
 func (o Options) width() int {
@@ -88,7 +92,11 @@ func Lines(r report.Report, o Options) []string {
 	w := o.width()
 	var out []string
 
-	out = append(out, o.st(o.Styles.Title, r.Symbol.String()))
+	title := r.Symbol.String()
+	if o.Title != "" {
+		title = o.Title
+	}
+	out = append(out, o.st(o.Styles.Title, title))
 	meta := []string{}
 	if !o.HideDupMeta {
 		meta = append(meta, r.Source)

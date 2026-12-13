@@ -94,30 +94,30 @@ func TestCryptoPromptRejectsIdxSymbolUntilProfileSwitch(t *testing.T) {
 	if len(m.tabs) != 1 {
 		t.Fatalf("saham tidak boleh membuka tab di profil Crypto: %+v", m.tabs)
 	}
-	if !m.flashErr || !strings.Contains(m.flash, "profil Stock") {
-		t.Fatalf("flash harus mengarahkan ke profil Stock: %q err=%v", m.flash, m.flashErr)
+	if !m.flashErr || !strings.Contains(m.flash, "profil IDX") {
+		t.Fatalf("flash harus mengarahkan ke profil IDX: %q err=%v", m.flash, m.flashErr)
 	}
 
-	// Pindah ke profil Stock: saham bawaan muncul semua, prompt jalur Yahoo.
+	// Pindah ke profil IDX: saham bawaan muncul semua, prompt jalur Yahoo.
 	m.Update(runes("2"))
 	if m.profile != market.IDX {
 		t.Fatalf("profil setelah tombol 2 = %s", m.profile)
 	}
 	if !strings.Contains(m.prompt.description, "Yahoo") {
-		t.Errorf("prompt profil Stock harus jalur Yahoo: %q", m.prompt.description)
+		t.Errorf("prompt profil IDX harus jalur Yahoo: %q", m.prompt.description)
 	}
 	if got := m.activeTab().sym.Native; got != "BBCA.JK" {
-		t.Fatalf("tab aktif profil Stock = %q, mau BBCA.JK", got)
+		t.Fatalf("tab aktif profil IDX = %q, mau BBCA.JK", got)
 	}
 
-	// Di Stock, BBCA.JK diterima; config kripto tetap tidak berubah.
+	// Di IDX, BBCA.JK diterima; config kripto tetap tidak berubah.
 	m.prompt.show()
 	for _, r := range "bbca.jk" {
 		m.Update(runes(string(r)))
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.activeTab().sym.Native != "BBCA.JK" {
-		t.Fatalf("tab aktif setelah buka di Stock = %+v", m.activeTab().sym)
+		t.Fatalf("tab aktif setelah buka di IDX = %+v", m.activeTab().sym)
 	}
 	cfg, err := config.Load(path)
 	if err != nil {
@@ -128,7 +128,7 @@ func TestCryptoPromptRejectsIdxSymbolUntilProfileSwitch(t *testing.T) {
 	}
 }
 
-func TestBareFailedTabMovesToStockProfile(t *testing.T) {
+func TestBareFailedTabMovesToIDXProfile(t *testing.T) {
 	path := writeConfig(t, `{
   "symbols": ["BTC/IDR"],
   "profile": "crypto"
@@ -164,13 +164,13 @@ func TestBareFailedTabMovesToStockProfile(t *testing.T) {
 	m.tabs[1].ready = false
 	m.tabs[1].loading = false
 	m.tabs[1].err = fmt.Errorf("gagal ambil data BBCA/IDR: %w", source.ErrNoData)
-	if !strings.Contains(m.View(), "enter pindah ke profil Stock") ||
+	if !strings.Contains(m.View(), "enter pindah ke profil IDX") ||
 		!strings.Contains(m.View(), "BBCA.JK") {
-		t.Fatalf("hint error harus menawarkan pindah profil Stock:\n%s", m.View())
+		t.Fatalf("hint error harus menawarkan pindah profil IDX:\n%s", m.View())
 	}
 
 	// Enter di pane error membuang tab kripto gagal itu, pindah ke profil
-	// Stock, membuka BBCA.JK di sana, dan membersihkan config kripto.
+	// IDX, membuka BBCA.JK di sana, dan membersihkan config kripto.
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.profile != market.IDX {
 		t.Fatalf("profil setelah enter = %s, mau idx", m.profile)
@@ -238,41 +238,44 @@ func TestProfileTabsSegregateAndRouteInput(t *testing.T) {
 		t.Fatalf("awal harus profil Crypto BTC: profil=%s tab=%+v", m.profile, m.activeTab().sym)
 	}
 
-	// Tombol 2: profil Stock, saham bawaan semua muncul, hanya saham.
+	// Tombol 2: profil IDX, saham bawaan semua muncul, hanya saham.
 	m.Update(runes("2"))
 	if m.profile != market.IDX {
 		t.Fatalf("profil setelah 2 = %s", m.profile)
 	}
 	for _, i := range m.profileTabs() {
 		if m.tabs[i].sym.Market != market.IDX {
-			t.Fatalf("tab profil Stock tercampur: %+v", m.tabs[i].sym)
+			t.Fatalf("tab profil IDX tercampur: %+v", m.tabs[i].sym)
 		}
 	}
 	if got := m.profileTabCount(); got != 3 {
-		t.Fatalf("tab Stock bawaan = %d, mau 3", got)
+		t.Fatalf("tab IDX bawaan = %d, mau 3", got)
 	}
-	if view := m.View(); !strings.Contains(view, "Stock") || !strings.Contains(view, "BBCA") {
-		t.Errorf("header Stock harus menampilkan sakelar dan BBCA:\n%s", view)
+	if view := m.View(); !strings.Contains(view, "IDX") || !strings.Contains(view, "BBCA") {
+		t.Errorf("header IDX harus menampilkan sakelar dan BBCA:\n%s", view)
 	}
 
-	// Ticker polos di Stock otomatis jalur saham dan hanya sesi ini.
+	// Ticker polos di IDX otomatis jalur saham dan tersimpan di profil IDX.
 	m.prompt.show()
 	for _, r := range "goto" {
 		m.Update(runes(string(r)))
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if got := m.activeTab().sym.Native; got != "GOTO.JK" {
-		t.Fatalf("ticker polos di Stock = %q, mau GOTO.JK", got)
+		t.Fatalf("ticker polos di IDX = %q, mau GOTO.JK", got)
 	}
 	cfg, err := config.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
-		t.Errorf("saham sesi tidak boleh masuk config kripto: %q", got)
+		t.Errorf("saham IDX tidak boleh masuk daftar kripto aktif: %q", got)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.IDX), ","); !strings.Contains(got, "GOTO.JK") {
+		t.Errorf("GOTO.JK harus tersimpan di profil IDX: %q", got)
 	}
 
-	// Tab berikutnya tetap di dalam Stock.
+	// Tab berikutnya tetap di dalam IDX.
 	m.Update(tea.KeyMsg{Type: tea.KeyTab})
 	if m.activeTab().sym.Market != market.IDX {
 		t.Fatalf("cycle keluar profil: %+v", m.activeTab().sym)
@@ -286,10 +289,10 @@ func TestProfileTabsSegregateAndRouteInput(t *testing.T) {
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
 	m.Update(runes("p"))
 	if m.profile != market.IDX || m.activeTab().sym.Market != market.IDX {
-		t.Fatalf("leader p harus toggle ke Stock: profil=%s tab=%+v", m.profile, m.activeTab().sym)
+		t.Fatalf("leader p harus toggle ke IDX: profil=%s tab=%+v", m.profile, m.activeTab().sym)
 	}
 
-	// Kripto eksplisit ditolak di profil Stock.
+	// Kripto eksplisit ditolak di profil IDX.
 	before := len(m.tabs)
 	m.prompt.show()
 	for _, r := range "btc/usdt" {
@@ -297,7 +300,7 @@ func TestProfileTabsSegregateAndRouteInput(t *testing.T) {
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if len(m.tabs) != before || !m.flashErr || !strings.Contains(m.flash, "profil Crypto") {
-		t.Errorf("BTC/USDT di Stock harus ditolak: tabs=%d flash=%q err=%v", len(m.tabs), m.flash, m.flashErr)
+		t.Errorf("BTC/USDT di IDX harus ditolak: tabs=%d flash=%q err=%v", len(m.tabs), m.flash, m.flashErr)
 	}
 }
 
@@ -356,24 +359,119 @@ func TestUSProfileYahooUniversal(t *testing.T) {
 		t.Fatalf("ticker di US = %q, mau ^GSPC", got)
 	}
 
-	// Leader p berputar Stock -> US.
+	// Leader p berputar IDX -> US.
 	m.Update(runes("2"))
 	if m.profile != market.IDX {
-		t.Fatalf("seharusnya Stock: %s", m.profile)
+		t.Fatalf("seharusnya IDX: %s", m.profile)
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
 	m.Update(runes("p"))
 	if m.profile != market.US || m.activeTab().sym.Market != market.US {
-		t.Fatalf("leader p dari Stock harus ke US: profil=%s tab=%+v", m.profile, m.activeTab().sym)
+		t.Fatalf("leader p dari IDX harus ke US: profil=%s tab=%+v", m.profile, m.activeTab().sym)
 	}
 
-	// Simbol US sesi ini tidak masuk config kripto.
+	// Simbol US tersimpan di profil US, daftar kripto aktif tidak tercampur.
 	cfg, err := config.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
 		t.Errorf("symbols config tercampur US: %q", got)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.US), ","); !strings.Contains(got, "^GSPC") {
+		t.Errorf("^GSPC harus tersimpan di profil US: %q", got)
+	}
+}
+
+// TestProfileSymbolsPersistAndSeedFromConfig memastikan tab profil
+// lain di-seed dari config per profil (bukan hardcode bawaan) dan
+// simbol yang dibuka/ditutup di profil itu tersimpan ke daftar
+// profilnya sendiri, sementara config aktif crypto tidak berubah.
+func TestProfileSymbolsPersistAndSeedFromConfig(t *testing.T) {
+	path := writeConfig(t, `{
+  "symbols": ["BTC/IDR"],
+  "profile": "crypto",
+  "profiles": {
+    "stock": {"symbols": ["GOTO.JK"]},
+    "us": {"symbols": ["^DJI"]}
+  }
+}`)
+	m := New(Options{
+		NoColor: true,
+		Loader:  &stubLoader{},
+		Symbols: []string{"BTC/IDR"},
+		SymbolsByMarket: map[market.Market][]string{
+			market.IDX: {"GOTO.JK"},
+			market.US:  {"^DJI"},
+		},
+		ConfigPath: path,
+		Profile:    "crypto",
+		Now:        func() time.Time { return fixed },
+	})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+
+	// Profil IDX di-seed dari config tersimpan, bukan 3 saham bawaan kode.
+	m.Update(runes("2"))
+	if got := m.profileTabCount(); got != 1 {
+		t.Fatalf("tab IDX dari config = %d, mau 1 (GOTO.JK saja)", got)
+	}
+	if got := m.activeTab().sym.Native; got != "GOTO.JK" {
+		t.Fatalf("tab aktif IDX = %q, mau GOTO.JK dari config", got)
+	}
+
+	m.showPrompt()
+	for _, r := range "antm" {
+		m.Update(runes(string(r)))
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if got := m.activeTab().sym.Native; got != "ANTM.JK" {
+		t.Fatalf("tab setelah buka di IDX = %q, mau ANTM.JK", got)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.IDX), ","); got != "GOTO.JK,ANTM.JK" {
+		t.Errorf("symbols IDX tersimpan = %q", got)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
+		t.Errorf("symbols crypto tercampur IDX: %q", got)
+	}
+	if cfg.Market != market.Crypto {
+		t.Errorf("market config berubah: %s", cfg.Market)
+	}
+
+	// Profil US juga dari config, dan buka/tutup tersimpan di profil US.
+	m.Update(runes("3"))
+	if got := m.activeTab().sym.Native; got != "^DJI" {
+		t.Fatalf("tab aktif US = %q, mau ^DJI dari config", got)
+	}
+	m.showPrompt()
+	for _, r := range "^gspc" {
+		m.Update(runes(string(r)))
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if got := m.activeTab().sym.Native; got != "^GSPC" {
+		t.Fatalf("tab setelah buka di US = %q, mau ^GSPC", got)
+	}
+	cfg, err = config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.US), ","); got != "^DJI,^GSPC" {
+		t.Errorf("symbols US tersimpan = %q", got)
+	}
+
+	m.closeTab()
+	cfg, err = config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.SymbolsFor(market.US), ","); got != "^DJI" {
+		t.Errorf("symbols US setelah tutup tab = %q", got)
+	}
+	if got := strings.Join(cfg.Symbols, ","); got != "BTC/IDR" {
+		t.Errorf("symbols crypto berubah: %q", got)
 	}
 }
 

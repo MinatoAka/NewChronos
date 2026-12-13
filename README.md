@@ -16,14 +16,14 @@ Yahoo universal lain) dalam satu tampilan: grafik harga, SMA, EMA dan cross,
 support/resistance mingguan, serta seasonality bulanan.
 
 > [!NOTE]
-> Versi 0.2.9 mendukung kripto dengan quote **IDR** dan **USDT** melalui
+> Versi 0.2.10 mendukung kripto dengan quote **IDR** dan **USDT** melalui
 > Indodax, plus saham lokal **IDX** dan saham **US**/ticker Yahoo universal
 > melalui Yahoo Finance dengan adjusted close. Sidebar TUI juga
 > menampilkan sysinfo mini ala neofetch (OS, RAM, CPU, uptime).
 
 ## Fitur
 
-- **TUI interaktif** ala OpenCode dengan tab profil Crypto/Stock/US, tab simbol
+- **TUI interaktif** ala OpenCode dengan tab profil Crypto/IDX/US, tab simbol
   di dalamnya, sidebar, command palette, bantuan, toast, dan scroll roda mouse
   opsional.
 - **Grafik harga braille** untuk close `chart_days` candle terakhir, dilengkapi
@@ -54,8 +54,9 @@ support/resistance mingguan, serta seasonality bulanan.
   `TLKM:JKT` diterima; profil `stock` dan data adjusted close dipakai.
 - **Yahoo universal**: batasan pasar adapter Yahoo dilepas — saham US
   (`AAPL`, `$MSFT`, `BRK-B`, `NVDA:NASDAQ`) dan ticker Yahoo lain (`^GSPC`,
-  `0700.HK`, `EURUSD=X`) di profil `us` dikirim apa adanya ke endpoint chart
-  yang sama.
+  `^DJI`, `^IXIC`, `0700.HK`, `EURUSD=X`) di profil `us` dikirim apa adanya
+  ke endpoint chart yang sama. Indeks boleh juga ditulis dalam bentuk URL
+  browser (`%5EDJI`, `%5EIXIC`, `%5EGSPC`).
 - **Output fleksibel**, yaitu TUI, plain text, JSON, CSV, dan mode ASCII.
 - **Cache lokal tanpa database**, lengkap dengan mode stale apabila sumber
   data gagal diakses.
@@ -217,21 +218,41 @@ Dua pengaturan juga dapat diubah langsung dari TUI lewat `ctrl+p`:
 - **Ganti tema** — lihat bagian [Tema dan Keybind](#tema-dan-keybind).
 
 TUI mempunyai tiga tab profil: **Crypto** hanya berisi kripto lewat Indodax,
-**Stock** hanya saham IDX lewat Yahoo, dan **US** berisi saham US serta ticker
+**IDX** hanya saham IDX lewat Yahoo, dan **US** berisi saham US serta ticker
 Yahoo universal. Pindah profil dengan `1`/`2`/`3`, `ctrl+x` lalu `p`
 (berputar ke profil berikutnya), atau command palette. `tab`/`shift+tab` hanya
 berpindah di dalam profil aktif, dan form buka simbol selalu mengikuti jalur
-profilnya — ticker polos di Stock/US menjadi saham, di Crypto menjadi
+profilnya — ticker polos di IDX/US menjadi saham, di Crypto menjadi
 pasangan Indodax. Simbol eksplisit dari profil lawan ditolak dengan arahan
 pindah profil.
 
-Simbol yang dibuka lewat `ctrl+x` lalu `n` di profil yang sama dengan
-`market` config juga otomatis ditambahkan ke daftar `symbols` di
-`config.json` (tanpa duplikat). Menutup tab lewat `ctrl+x` lalu `w` menghapus
-simbol tersebut dari daftar, sehingga isi `symbols` selalu sama dengan tab
-terbuka di profil itu. Tab terakhir di tiap profil tidak bisa ditutup. Simbol
-di profil lawan hanya berlaku untuk sesi itu saja — membuka tab Stock dari
-config kripto tidak ikut menulis `symbols`.
+Form buka simbol menampilkan daftar saran katalog sesuai profil aktif
+(tab yang sudah terbuka lebih dulu, lalu katalog bawaan profil itu),
+sehingga pengguna tidak harus hafal ticker. Ketik nama atau kode untuk
+menyaring — misalnya `dow` menemukan `^DJI`, `s&p` menemukan `^GSPC`,
+`telkom` menemukan `TLKM.JK`, `bitcoin` menemukan `BTC/IDR` — atau langsung
+pilih dengan `↑`/`↓` (juga `tab`/`ctrl+j`/`ctrl+k`), lalu `enter` untuk
+membuka. Indeks Yahoo (bertanda `^`) bisa juga ditulis dalam bentuk URL
+browser seperti `%5EDJI`. Semua indeks gabungan bertanda `^` digolongkan
+sebagai saham gabungan universal di profil US — termasuk IHSG (`^JKSE`) —
+sedangkan katalog IDX hanya berisi saham IDX tunggal berkode `.JK`.
+Teks bebas yang tidak cocok dengan saran apa pun tetap dibuka apa adanya
+sesuai profil aktif.
+
+Simbol yang dibuka lewat `ctrl+x` lalu `n` otomatis ditambahkan ke daftar
+simbol profilnya sendiri di `config.json` — `profiles.crypto.symbols`,
+`profiles.stock.symbols` (IDX), atau `profiles.us.symbols` — tanpa duplikat,
+profil mana pun yang aktif. Menutup tab lewat `ctrl+x` lalu `w` menghapus
+simbol tersebut dari daftar profil itu, sehingga isi daftar selalu sama
+dengan tab terbuka di profilnya. Tab terakhir di tiap profil tidak bisa
+ditutup. Daftar profil itulah satu-satunya tempat kanonik untuk semua
+pasar (termasuk crypto); top-level `symbols` lama hanya dibaca sebagai
+fallback migrasi kalau profil pasar aktif belum punya daftar, dan hilang
+dari file begitu daftar profilnya disimpan. Edit manual daftar simbol
+sekarang dilakukan di `profiles.<profil>.symbols`. Saat profil pertama
+kali dikunjungi, tabnya diisi dari daftar tersimpan di config itu —
+bawaan kode hanya
+dipakai kalau profil tersebut belum punya daftar sama sekali.
 
 ## Konfigurasi
 
@@ -319,8 +340,9 @@ harus berupa pasangan **IDR atau USDT** yang valid — format `BTC`, `BTCIDR`,
 karena Indodax tidak menyediakan candle-nya (pair IDR seperti `USDC/IDR`
 tetap bisa). Pada pasar `idx`, format `BBCA`, `BBCA.JK`, dan `TLKM:JKT`
 diterima. Pada pasar `us`, ticker Yahoo apa adanya diterima — saham US
-(`AAPL`, `BRK-B`), indeks (`^GSPC`), bursa lain (`0700.HK`), sampai forex
-(`EURUSD=X`) — karena adapter Yahoo tidak lagi membatasi pasar. Simbol dari
+(`AAPL`, `BRK-B`), indeks (`^GSPC`, `^DJI`, `^IXIC`; bentuk URL `%5EIXIC`
+juga diterima), bursa lain (`0700.HK`), sampai forex (`EURUSD=X`) — karena
+adapter Yahoo tidak lagi membatasi pasar. Simbol dari
 pasar lain harus sesuai dengan field `market`.
 Periode EMA harus masuk akal, toleransi berada pada rentang yang valid, dan
 `history_days` harus cukup untuk perhitungan seasonality.
@@ -400,8 +422,8 @@ Keybind utama:
 | `ctrl+x` lalu `r` | Refresh laporan |
 | `ctrl+x` lalu `c` | Informasi cache |
 | `ctrl+x` lalu `e` | Ekspor JSON |
-| `1` / `2` / `3` | Pindah profil Crypto / Stock / US |
-| `ctrl+x` lalu `p` | Profil berikutnya (Crypto → Stock → US) |
+| `1` / `2` / `3` | Pindah profil Crypto / IDX / US |
+| `ctrl+x` lalu `p` | Profil berikutnya (Crypto → IDX → US) |
 | `ctrl+c` | Keluar |
 | `?` | Bantuan |
 | `tab` / `shift+tab` | Pindah tab simbol di profil aktif |

@@ -87,6 +87,11 @@ func TestParseForUSYahooUniversal(t *testing.T) {
 		{"BRK.B", "BRK-B"},
 		{"BRK-B", "BRK-B"},
 		{"^GSPC", "^GSPC"},
+		{"^DJI", "^DJI"},
+		{"^IXIC", "^IXIC"},
+		{"%5EDJI", "^DJI"},
+		{"%5eixic", "^IXIC"},
+		{"%5EGSPC", "^GSPC"},
 		{"0700.HK", "0700.HK"},
 		{"EURUSD=X", "EURUSD=X"},
 	}
@@ -103,7 +108,7 @@ func TestParseForUSYahooUniversal(t *testing.T) {
 		}
 	}
 	// Bentuk US eksplisit dikenali dari pasar mana pun.
-	for _, in := range []string{"AAPL.US", "$AAPL", "MSFT:NASDAQ", "^GSPC", "0700.HK", "EURUSD=X", "BRK.B"} {
+	for _, in := range []string{"AAPL.US", "$AAPL", "MSFT:NASDAQ", "^GSPC", "^IXIC", "%5EDJI", "%5EGSPC", "0700.HK", "EURUSD=X", "BRK.B"} {
 		sym, err := ParseFor(Crypto, in)
 		if err != nil || sym.Market != US {
 			t.Errorf("ParseFor(Crypto, %q) = %+v err=%v, mau US", in, sym, err)

@@ -207,11 +207,18 @@ func TestYahooUniversalNative(t *testing.T) {
 	// ticker US/index dan simbol di luar IDX/US.
 	var gotPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
+		gotPath = r.URL.EscapedPath()
 		w.Write([]byte(`{"chart":{"result":[{"meta":{"gmtoffset":-18000},"timestamp":[1796954400],
 			"indicators":{"quote":[{"open":[10],"high":[11],"low":[9],"close":[10],"volume":[100]}],"adjclose":[{"adjclose":[10]}]}}],"error":null}}`))
 	}))
 	defer srv.Close()
+
+	// Bentuk URL browser "%5EDJI" harus dinormalkan parser menjadi
+	// "^DJI", lalu di-escape lagi menjadi %5E di path request chart.
+	dji, err := market.ParseFor(market.US, "%5EDJI")
+	if err != nil {
+		t.Fatalf("ParseFor %%5EDJI: %v", err)
+	}
 
 	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
 	for _, tc := range []struct {
@@ -219,7 +226,8 @@ func TestYahooUniversalNative(t *testing.T) {
 		path string
 	}{
 		{market.Symbol{Market: market.US, Code: "AAPL", Quote: "USD", Native: "AAPL"}, "/AAPL"},
-		{market.Symbol{Market: market.US, Code: "^GSPC", Quote: "USD", Native: "^GSPC"}, "/^GSPC"},
+		{market.Symbol{Market: market.US, Code: "^GSPC", Quote: "USD", Native: "^GSPC"}, "/%5EGSPC"},
+		{dji, "/%5EDJI"},
 	} {
 		rows, err := s.Candles(context.Background(), Request{
 			Symbol: tc.sym,

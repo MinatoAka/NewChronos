@@ -139,13 +139,22 @@ func validQuote(s string) bool {
 	return s == QuoteIDR || s == QuoteUSDT
 }
 
-// ParseFor memilih parser sesuai pasar aktif. Simbol bersufiks bursa
-// (BBCA.JK, BBCA:JKT) selalu dianggap saham IDX dan bentuk Yahoo universal
-// (AAPL.US, $AAPL, AAPL:NASDAQ, ^GSPC, 0700.HK, EURUSD=X) selalu dianggap
-// pasar US, jadi bisa dipakai tanpa mengubah config.
-func ParseFor(m Market, raw string) (Symbol, error) {
+// normalizeSymbolInput menyeragamkan input simbol dari CLI/TUI. Selain
+// uppercase dan membuang spasi, bentuk URL browser "%5EDJI" diterima
+// sebagai "^DJI" karena tanda ^ pada indeks Yahoo (Dow, S&P 500, Nasdaq)
+// selalu ter-escape menjadi %5E di URL quote Yahoo.
+func normalizeSymbolInput(raw string) string {
 	v := strings.ToUpper(strings.TrimSpace(raw))
 	v = strings.ReplaceAll(v, " ", "")
+	return strings.ReplaceAll(v, "%5E", "^")
+}
+
+// ParseFor memilih parser sesuai pasar aktif. Simbol bersufiks bursa
+// (BBCA.JK, BBCA:JKT) selalu dianggap saham IDX dan bentuk Yahoo universal
+// (AAPL.US, $AAPL, AAPL:NASDAQ, ^GSPC, %5EDJI, 0700.HK, EURUSD=X) selalu
+// dianggap pasar US, jadi bisa dipakai tanpa mengubah config.
+func ParseFor(m Market, raw string) (Symbol, error) {
+	v := normalizeSymbolInput(raw)
 	if v == "" {
 		return Symbol{}, errors.New("simbol kosong")
 	}
@@ -180,10 +189,11 @@ func ParseFor(m Market, raw string) (Symbol, error) {
 
 // LooksIDX melaporkan apakah input memakai sufiks bursa IDX yang eksplisit
 // (BBCA.JK, BBCA:JKT, BBCA:IDX). CLI memakainya untuk berpindah ke sesi saham
-// tanpa mengubah config kripto pengguna.
+// tanpa mengubah config kripto pengguna. Indeks gabungan seperti IHSG
+// (^JKSE) sengaja tidak termasuk di sini: semua ticker bertanda ^
+// digolongkan sebagai saham gabungan universal di jalur Yahoo.
 func LooksIDX(raw string) bool {
-	v := strings.ToUpper(strings.TrimSpace(raw))
-	v = strings.ReplaceAll(v, " ", "")
+	v := normalizeSymbolInput(raw)
 	_, ok := trimSuffix(v, ".JK", ":JKT", ":IDX")
 	return ok
 }
@@ -193,8 +203,7 @@ func LooksIDX(raw string) bool {
 // seperti AAPL hanya US bila pasar aktifnya US, karena bentuk itu juga bisa
 // berarti kode IDX/kripto.
 func LooksUS(raw string) bool {
-	v := strings.ToUpper(strings.TrimSpace(raw))
-	v = strings.ReplaceAll(v, " ", "")
+	v := normalizeSymbolInput(raw)
 	if strings.HasPrefix(v, "$") || strings.HasPrefix(v, "^") || strings.HasSuffix(v, "=X") {
 		return true
 	}
@@ -210,8 +219,7 @@ func LooksUS(raw string) bool {
 // itulah yang maknanya mengikuti pasar sesi — dan yang bisa dicoba sebagai
 // pasar lawan saat sumber sesi tidak punya data.
 func LooksBare(raw string) bool {
-	v := strings.ToUpper(strings.TrimSpace(raw))
-	v = strings.ReplaceAll(v, " ", "")
+	v := normalizeSymbolInput(raw)
 	if v == "" || LooksIDX(v) || LooksUS(v) || strings.Contains(v, "/") {
 		return false
 	}
@@ -240,6 +248,7 @@ func Opposite(s Symbol) (Symbol, bool) {
 // ^GSPC, 0700.HK, atau EURUSD=X. Kelas saham BRK.B dinormalkan ke BRK-B.
 func usSymbol(code string) (Symbol, error) {
 	code = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(code)), "$")
+	code = strings.ReplaceAll(code, "%5E", "^")
 	if idx := strings.LastIndex(code, "."); idx > 0 && len(code)-idx-1 == 1 {
 		code = code[:idx] + "-" + code[idx+1:]
 	}

@@ -19,7 +19,11 @@ import (
 
 // Profile adalah parameter indikator per jenis pasar.
 type Profile struct {
-	Name                  string
+	Name string
+	// Symbols adalah daftar tab simbol yang tersimpan untuk profil ini
+	// (profiles.<nama>.symbols di config.json). Tiap profil punya daftar
+	// sendiri supaya tab Crypto/IDX/US tidak saling menimpa.
+	Symbols               []string
 	SMA                   []int
 	EMAFast               int
 	EMASlow               int
@@ -62,6 +66,7 @@ type rawConfig struct {
 }
 
 type rawProfile struct {
+	Symbols               []string `json:"symbols,omitempty"`
 	SMA                   []int    `json:"sma,omitempty"`
 	EMAFast               int      `json:"ema_fast,omitempty"`
 	EMASlow               int      `json:"ema_slow,omitempty"`
@@ -126,6 +131,7 @@ func Default() *Config {
 // Load membaca path (boleh tidak ada) lalu memvalidasi hasil gabungan.
 func Load(path string) (*Config, error) {
 	cfg := Default()
+	var rawSymbols []string
 
 	if path != "" {
 		b, err := os.ReadFile(path)
@@ -136,6 +142,7 @@ func Load(path string) (*Config, error) {
 				return nil, fmt.Errorf("%s: %w", path, err)
 			}
 			merge(cfg, raw)
+			rawSymbols = raw.Symbols
 			if raw.Market != "" {
 				m, err := market.ParseMarket(raw.Market)
 				if err != nil {
@@ -158,6 +165,32 @@ func Load(path string) (*Config, error) {
 		default:
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
+	}
+
+	// Daftar simbol kanonik hanya di profil masing-masing
+	// (profiles.<profil>.symbols) untuk semua pasar. Top-level
+	// "symbols" lama hanya fallback migrasi: dipakai kalau profil
+	// pasar aktif belum punya daftar, dan hilang dari file saat
+	// daftar profil itu disimpan oleh aplikasi.
+	{
+		activeName := defaultProfileName(cfg.Market)
+		p, ok := cfg.Profiles[activeName]
+		if !ok {
+			p = cfg.Profiles["crypto"]
+			p.Name = activeName
+			p.Symbols = nil
+		}
+		switch {
+		case len(p.Symbols) > 0:
+			cfg.Symbols = append([]string(nil), p.Symbols...)
+		case len(rawSymbols) > 0:
+			cfg.Symbols = append([]string(nil), rawSymbols...)
+			p.Symbols = append([]string(nil), rawSymbols...)
+		default:
+			cfg.Symbols = market.DefaultSymbols(cfg.Market)
+			p.Symbols = append([]string(nil), cfg.Symbols...)
+		}
+		cfg.Profiles[activeName] = p
 	}
 
 	cfg.normalizeProfileForMarket()
@@ -191,16 +224,46 @@ func (c *Config) normalizeProfileForMarket() {
 	}
 }
 
-// UseMarket mengganti pasar untuk sesi ini saja. Default profil dan simbol
-// ikut disesuaikan supaya `--market idx` langsung berguna tanpa config.
+// SymbolsFor mengembalikan daftar simbol tersimpan untuk satu pasar.
+// Sumber kanoniknya daftar profilnya (profiles.<profil>.symbols)
+// untuk semua pasar. Fallsback daftar aktif (Symbols) hanya dipakai
+// saat profil itu kosong — di antaranya hasil migrasi top-level
+// lama saat Load — sebelum jatuh ke bawaan kode.
+func (c *Config) SymbolsFor(mkt market.Market) []string {
+	if p, ok := c.Profiles[defaultProfileName(mkt)]; ok && len(p.Symbols) > 0 {
+		return append([]string(nil), p.Symbols...)
+	}
+	if c.Market == mkt && len(c.Symbols) > 0 {
+		return append([]string(nil), c.Symbols...)
+	}
+	return market.DefaultSymbols(mkt)
+}
+
+// UseMarket mengganti pasar untuk sesi ini saja. Daftar simbol pasar
+// lama diingat ke profilnya lebih dulu, lalu Symbols diganti daftar
+// tersimpan profil tujuan (atau bawaannya kalau belum pernah disimpan)
+// supaya `--market idx` langsung berguna tanpa config baru.
 func (c *Config) UseMarket(m market.Market) {
 	if c.Market == m {
 		c.normalizeProfileForMarket()
 		return
 	}
+	target := c.SymbolsFor(m)
+	if len(c.Symbols) > 0 {
+		if c.Profiles == nil {
+			c.Profiles = make(map[string]Profile)
+		}
+		oldName := defaultProfileName(c.Market)
+		p, ok := c.Profiles[oldName]
+		if !ok {
+			p = Profile{Name: oldName}
+		}
+		p.Symbols = append([]string(nil), c.Symbols...)
+		c.Profiles[oldName] = p
+	}
 	c.Market = m
 	c.Profile = defaultProfileName(m)
-	c.Symbols = market.DefaultSymbols(m)
+	c.Symbols = target
 }
 
 // Save menulis preferensi yang diubah dari TUI ke path agar tersimpan untuk
@@ -227,10 +290,43 @@ func MergeSymbols(path string, symbols []string) error {
 	return MergeSymbolsFor(path, market.Crypto, symbols)
 }
 
-// MergeSymbolsFor menambahkan simbol yang belum ada ke config.json tanpa
-// menghapus simbol lain dan tanpa mengubah urutan yang sudah tersimpan.
-// Perbandingan memakai ParseFor, jadi "BBCA" == "BBCA.JK" pada pasar IDX dan
-// "btc" == "BTC/IDR" pada pasar kripto.
+// rawProfileSymbols mengembalikan daftar simbol sumber untuk satu
+// pasar dari file mentah, plus pasar efektif file untuk keputusan
+// migrasi. Sumber kanoniknya daftar profil; top-level "symbols"
+// lama hanya fallback untuk pasar aktif file yang profilnya belum
+// punya daftar, dan dihapus dari file saat profil itu disimpan.
+func rawProfileSymbols(raw rawConfig, mkt market.Market) (target []string, effective market.Market, empty bool) {
+	effective = market.Crypto
+	empty = raw.Market == "" && len(raw.Symbols) == 0
+	for _, p := range raw.Profiles {
+		if len(p.Symbols) > 0 {
+			empty = false
+		}
+	}
+	if raw.Market != "" {
+		if m, err := market.ParseMarket(raw.Market); err == nil {
+			effective = m
+		}
+	}
+	name := defaultProfileName(mkt)
+	profile, hasProfile := raw.Profiles[name]
+	if hasProfile && len(profile.Symbols) > 0 {
+		return append([]string(nil), profile.Symbols...), effective, empty
+	}
+	if effective == mkt && len(raw.Symbols) > 0 {
+		return append([]string(nil), raw.Symbols...), effective, empty
+	}
+	return nil, effective, empty
+}
+
+// MergeSymbolsFor menambahkan simbol yang belum ada ke daftar profil
+// pasarnya di config.json (profiles.<profil>.symbols — satu-satunya
+// tempat kanonik untuk semua pasar) tanpa menghapus simbol lain dan
+// tanpa mengubah urutan yang sudah tersimpan. Perbandingan memakai
+// ParseFor, jadi "BBCA" == "BBCA.JK" pada pasar IDX dan "btc" ==
+// "BTC/IDR" pada pasar kripto. Kalau sumbernya masih top-level lama
+// (migrasi), field top-level itu dihapus dari file setelah daftar
+// profilnya ditulis; pasar/top-level profil lain tidak disentuh.
 func MergeSymbolsFor(path string, mkt market.Market, symbols []string) error {
 	if path == "" || len(symbols) == 0 {
 		return nil
@@ -239,10 +335,11 @@ func MergeSymbolsFor(path string, mkt market.Market, symbols []string) error {
 	if err != nil {
 		return err
 	}
+	target, effective, empty := rawProfileSymbols(raw, mkt)
 	changed := false
 	for _, sym := range symbols {
 		found := false
-		for _, s := range raw.Symbols {
+		for _, s := range target {
 			if sameSymbolFor(mkt, s, sym) {
 				found = true
 				break
@@ -253,16 +350,26 @@ func MergeSymbolsFor(path string, mkt market.Market, symbols []string) error {
 			if parsed, err := market.ParseFor(mkt, sym); err == nil {
 				sym = parsed.Canonical()
 			}
-			raw.Symbols = append(raw.Symbols, sym)
+			target = append(target, sym)
 			changed = true
 		}
 	}
 	if !changed {
 		return nil
 	}
-	if mkt == market.IDX || mkt == market.US {
-		// File yang hanya berisi symbols saham harus tetap terbaca sebagai
-		// pasarnya, bukan default kripto.
+	if raw.Profiles == nil {
+		raw.Profiles = make(map[string]rawProfile)
+	}
+	name := defaultProfileName(mkt)
+	p := raw.Profiles[name]
+	p.Symbols = append([]string(nil), target...)
+	raw.Profiles[name] = p
+	if mkt == effective {
+		// Migrasi selesai: jangan sisakan daftar ganda di top-level.
+		raw.Symbols = nil
+	} else if empty && mkt != market.Crypto {
+		// File yang baru dibuat dari simbol saham harus tetap
+		// terbaca sebagai pasarnya, bukan default kripto.
 		raw.Market = string(mkt)
 	}
 	return writeRaw(path, raw)
@@ -273,8 +380,10 @@ func RemoveSymbol(path, symbol string) error {
 	return RemoveSymbolFor(path, market.Crypto, symbol)
 }
 
-// RemoveSymbolFor menghapus simbol dari daftar symbols di config.json. Simbol
-// lain tetap pada urutannya; simbol yang tidak ada tidak menghasilkan error.
+// RemoveSymbolFor menghapus simbol dari daftar profil pasarnya di
+// config.json. Simbol lain tetap pada urutannya; simbol yang tidak ada
+// tidak menghasilkan error. Pasar/top-level file tidak pernah diganti
+// oleh penghapusan di profil lain.
 func RemoveSymbolFor(path string, mkt market.Market, symbol string) error {
 	if path == "" {
 		return nil
@@ -283,9 +392,10 @@ func RemoveSymbolFor(path string, mkt market.Market, symbol string) error {
 	if err != nil {
 		return err
 	}
-	kept := raw.Symbols[:0]
+	target, effective, _ := rawProfileSymbols(raw, mkt)
+	var kept []string
 	changed := false
-	for _, s := range raw.Symbols {
+	for _, s := range target {
 		if sameSymbolFor(mkt, s, symbol) {
 			changed = true
 			continue
@@ -295,10 +405,17 @@ func RemoveSymbolFor(path string, mkt market.Market, symbol string) error {
 	if !changed {
 		return nil
 	}
-	if mkt == market.IDX || mkt == market.US {
-		raw.Market = string(mkt)
+	if raw.Profiles == nil {
+		raw.Profiles = make(map[string]rawProfile)
 	}
-	raw.Symbols = kept
+	name := defaultProfileName(mkt)
+	p := raw.Profiles[name]
+	p.Symbols = append([]string(nil), kept...)
+	raw.Profiles[name] = p
+	if mkt == effective {
+		// Migrasi selesai: jangan sisakan daftar ganda di top-level.
+		raw.Symbols = nil
+	}
 	return writeRaw(path, raw)
 }
 
@@ -394,8 +511,14 @@ func merge(cfg *Config, raw rawConfig) {
 		p, ok := cfg.Profiles[name]
 		if !ok {
 			// Profil baru mulai dari basis crypto supaya tetap masuk akal.
+			// Daftar simbol warisan crypto tidak ikut supaya profil
+			// kustom tidak diam-diam berisi tab kripto.
 			p = cfg.Profiles["crypto"]
 			p.Name = name
+			p.Symbols = nil
+		}
+		if len(rp.Symbols) > 0 {
+			p.Symbols = append([]string(nil), rp.Symbols...)
 		}
 		if len(rp.SMA) > 0 {
 			p.SMA = append([]int(nil), rp.SMA...)
@@ -455,6 +578,27 @@ func (c *Config) Validate() error {
 		}
 		if sym.Market != c.Market {
 			return fmt.Errorf("config: simbol %q adalah pasar %s, sedangkan market=%s", s, sym.Market, c.Market)
+		}
+	}
+	// Daftar simbol profil lain juga harus sepasar dengan profilnya,
+	// supaya tab IDX/US tidak diam-diam berisi simbol pasar lain.
+	for name, mkt := range map[string]market.Market{
+		"crypto": market.Crypto,
+		"stock":  market.IDX,
+		"us":     market.US,
+	} {
+		p, ok := c.Profiles[name]
+		if !ok {
+			continue
+		}
+		for _, s := range p.Symbols {
+			sym, err := market.ParseFor(mkt, s)
+			if err != nil {
+				return fmt.Errorf("config: profil %s: simbol %q: %w", name, s, err)
+			}
+			if sym.Market != mkt {
+				return fmt.Errorf("config: profil %s: simbol %q adalah pasar %s, sedangkan profil ini pasar %s", name, s, sym.Market, mkt)
+			}
 		}
 	}
 	if c.HTTPTimeout <= 0 {

@@ -266,8 +266,8 @@ func TestMultiLoaderRoutesByMarketAndProfile(t *testing.T) {
 	if rep.Source != "yahoo" || !rep.Adjusted {
 		t.Errorf("tab saham harus dari yahoo adjusted: source=%q adjusted=%v", rep.Source, rep.Adjusted)
 	}
-	if !strings.Contains(rep.Profile, "stock") {
-		t.Errorf("tab saham harus profil stock, dapat %q", rep.Profile)
+	if !strings.Contains(rep.Profile, "IDX") {
+		t.Errorf("tab saham harus profil IDX, dapat %q", rep.Profile)
 	}
 	if idxSrc.calls != 1 || cryptoSrc.calls != 0 {
 		t.Errorf("routing sumber salah: idx calls=%d crypto calls=%d", idxSrc.calls, cryptoSrc.calls)
