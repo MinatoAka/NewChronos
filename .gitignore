@@ -13,5 +13,8 @@ newchronos_*.json
 # config.json di repo adalah acuan terkunci; salinan lokal tidak ditambahkan ke repo
 /config.json
 
-# catatan proses pengembangan (lokal saja, jangan ikut di-push)
-/docs/
+# dokumen pengembangan lokal (panduan pengguna di docs/ tetap di-track)
+/docs/*
+!/docs/panduan.md
+!/docs/konfigurasi.md
+!/docs/contoh-output.md
