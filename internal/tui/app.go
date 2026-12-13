@@ -1276,9 +1276,10 @@ func (m *Model) reportWindow(width, height int) []string {
 		return m.loadingLines(width)
 	}
 	lines := render.Lines(t.rep, render.Options{
-		Width:  width,
-		Styles: m.theme.Report,
-		ASCII:  m.theme.ASCII,
+		Width:     width,
+		Styles:    m.theme.Report,
+		ASCII:     m.theme.ASCII,
+		HideDonut: m.sidebarShown(),
 	})
 	maxScroll := len(lines) - height
 	if maxScroll < 0 {
@@ -1344,10 +1345,20 @@ func (m *Model) reportLines() []string {
 	}
 	_, _, mainW, _ := m.metrics()
 	return render.Lines(t.rep, render.Options{
-		Width:  mainW - 4,
-		Styles: m.theme.Report,
-		ASCII:  m.theme.ASCII,
+		Width:     mainW - 4,
+		Styles:    m.theme.Report,
+		ASCII:     m.theme.ASCII,
+		HideDonut: m.sidebarShown(),
 	})
+}
+
+// sidebarShown true kalau sidebar benar-benar tampil pada ukuran layar
+// sekarang (lebar >= 63 kolom). Dipakai untuk memindahkan donat
+// seasonality dari laporan ke sidebar.
+func (m *Model) sidebarShown() bool {
+	w, _ := m.termsize()
+	_, sideW := m.panes(w)
+	return sideW > 0
 }
 
 func (m *Model) metrics() (w, bodyH, mainW, sideW int) {
@@ -1487,6 +1498,26 @@ func (m *Model) sidebarContent(width int) []string {
 			if m.isStale(t) {
 				out = append(out, truncate(m.theme.Warn.Render("  status    stale"), width))
 			}
+		}
+	}
+
+	if t := m.activeTab(); t != nil && t.ready && t.rep.Insight.HasSteady {
+		// Donat winrate bulan paling konsisten. Di laporan utama donat
+		// ini disembunyikan selama sidebar tampil (lihat sidebarShown),
+		// jadi versi mini ini yang menggantikannya.
+		dw := width - 1
+		if dw > 9 {
+			dw = 9
+		}
+		if dw >= 6 {
+			out = append(out, "", m.theme.Muted.Render("KONSISTEN"))
+			out = append(out, render.Donut(t.rep.Insight.SteadyWin, dw, render.Options{
+				Styles: m.theme.Report,
+				ASCII:  m.theme.ASCII,
+			})...)
+			cap := fmt.Sprintf("%s · win %.0f%%",
+				render.Month(int(t.rep.Insight.SteadyMonth)), t.rep.Insight.SteadyWin)
+			out = append(out, truncate(m.theme.Muted.Render("  "+cap), width))
 		}
 	}
 

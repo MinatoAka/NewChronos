@@ -33,6 +33,9 @@ type Options struct {
 	Width  int
 	Styles Styles
 	ASCII  bool
+	// HideDonut menyembunyikan donat seasonality dari laporan. TUI
+	// memakainya saat sidebar tampil: donat pindah ke sidebar mini.
+	HideDonut bool
 }
 
 func (o Options) width() int {
@@ -385,21 +388,55 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 		maxAbs = 1
 	}
 
-	halfW := (w - 46) / 2
-	halfW = clamp(halfW, 0, 16)
-	if halfW < 4 {
-		halfW = 0
-	}
-
 	rows := append([]report.SeasonRow(nil), r.Season.Rows...)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Mean > rows[j].Mean })
+
+	// Kolom angka dibuat selebar nilai terlebar supaya semua baris rata.
+	meanStrs := make([]string, len(rows))
+	medStrs := make([]string, len(rows))
+	meanW, medW := 0, 0
+	for i, row := range rows {
+		meanStrs[i] = Pct(row.Mean, true)
+		medStrs[i] = Pct(row.Median, true)
+		meanW = max(meanW, len(meanStrs[i]))
+		medW = max(medW, len(medStrs[i]))
+	}
 
 	meanLbl, medLbl := "μ", "m"
 	if o.ASCII {
 		meanLbl, medLbl = "avg", "med"
 	}
 
+	metrics := make([]string, len(rows))
+	metricsW, nW := 0, 0
 	for _, row := range rows {
+		nW = max(nW, len(fmt.Sprintf("n=%d", row.N)))
+	}
+	for i, row := range rows {
+		n := fmt.Sprintf("n=%d", row.N)
+		metrics[i] = fmt.Sprintf("%s %*s  %s %*s  %-*s  win %2.0f%%",
+			meanLbl, meanW, meanStrs[i],
+			medLbl, medW, medStrs[i],
+			nW, n, row.Winrate)
+		metricsW = max(metricsW, lipgloss.Width(metrics[i]))
+	}
+
+	// Lebar bar mengikuti sisa ruang setelah kolom bulan dan metrik.
+	barW := w - 3 - 2 - 2 - metricsW
+	halfW := clamp((barW-1)/2, 0, 26)
+	if halfW < 4 {
+		halfW = 0
+	}
+	if halfW > 0 {
+		marker, plus := "◆", "±"
+		if o.ASCII {
+			marker, plus = "*", "+/-"
+		}
+		out = append(out, o.st(o.Styles.Dim,
+			fmt.Sprintf("  skala %s%s · %s median", plus, Pct(maxAbs, false), marker)))
+	}
+
+	for i, row := range rows {
 		name := fmt.Sprintf("%-3s", Month(int(row.Month)))
 		style := o.upDown(row.Mean)
 		if halfW == 0 {
@@ -419,34 +456,87 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 			}
 			continue
 		}
-		metrics := fmt.Sprintf("%s %s  %s %s  n=%d  win %.0f%%",
-			meanLbl, Pct(row.Mean, true), medLbl, Pct(row.Median, true), row.N, row.Winrate)
-		bar := seasonBar(row.Mean, row.Median, halfW, maxAbs, o.ASCII)
-		out = append(out, name+"  "+o.st(style, bar)+"  "+o.st(o.Styles.Dim, metrics))
-	}
-
-	if halfW > 0 {
-		axisLine := strings.Repeat(ifElse(o.ASCII, "-", "─"), halfW) +
-			ifElse(o.ASCII, "+", "┼") +
-			strings.Repeat(ifElse(o.ASCII, "-", "─"), halfW)
-		out = append(out, "     "+o.st(o.Styles.Dim, axisLine))
-		out = append(out, "     "+strings.Repeat(" ", halfW)+o.st(o.Styles.Dim, "0%"))
+		out = append(out, name+"  "+o.seasonBar(row.Mean, row.Median, halfW, maxAbs)+
+			"  "+o.st(o.Styles.Dim, metrics[i]))
 	}
 
 	if len(out) > 0 {
 		out = append(out, "")
 	}
 	ins := r.Insight
+	bestText, worstText, steadyText := "", "", ""
 	if ins.HasBest {
-		out = append(out, o.bullet(w, fmt.Sprintf("Paling cuan (mean): %s (%s)", Month(int(ins.BestMonth)), Pct(ins.BestMean, true)))...)
+		bestText = fmt.Sprintf("Paling cuan (mean): %s (%s)", Month(int(ins.BestMonth)), Pct(ins.BestMean, true))
 	}
 	if ins.HasWorst {
-		out = append(out, o.bullet(w, fmt.Sprintf("Paling rugi (mean): %s (%s)", Month(int(ins.WorstMonth)), Pct(ins.WorstMean, true)))...)
+		worstText = fmt.Sprintf("Paling rugi (mean): %s (%s)", Month(int(ins.WorstMonth)), Pct(ins.WorstMean, true))
 	}
 	if ins.HasSteady {
-		out = append(out, o.bullet(w, fmt.Sprintf("Paling konsisten (winrate): %s (%.0f%%)", Month(int(ins.SteadyMonth)), ins.SteadyWin))...)
+		steadyText = fmt.Sprintf("Paling konsisten (winrate): %s (%.0f%%)", Month(int(ins.SteadyMonth)), ins.SteadyWin)
+	}
+
+	// Donat menempel di kiri blok insight; kalau ruang tidak cukup atau
+	// sidebar sedang menampilkannya, teks dirender penuh selebar w.
+	if ins.HasSteady && !o.HideDonut {
+		if lines, ok := o.seasonWithDonut(bestText, worstText, steadyText, ins.SteadyWin, w); ok {
+			return append(out, lines...)
+		}
+	}
+	for _, text := range []string{bestText, worstText, steadyText} {
+		if text == "" {
+			continue
+		}
+		out = append(out, o.bullet(w, text)...)
 	}
 	return out
+}
+
+// seasonWithDonut menyandingkan donat winrate di kiri tiga baris insight.
+// ok=false kalau lebar tidak cukup, supaya pemanggil jatuh ke teks penuh.
+func (o Options) seasonWithDonut(best, worst, steady string, pct float64, w int) ([]string, bool) {
+	dw := 11
+	switch {
+	case w >= 92:
+		dw = 13
+	case w < 66:
+		dw = 9
+	}
+	const gap = 2
+	bw := w - dw - gap
+	if bw < 26 {
+		return nil, false
+	}
+
+	var bullets []string
+	for _, text := range []string{best, worst, steady} {
+		if text == "" {
+			continue
+		}
+		bullets = append(bullets, o.bullet(bw, text)...)
+	}
+	if len(bullets) == 0 {
+		return nil, false
+	}
+
+	donut := Donut(pct, dw, o)
+	height := len(donut)
+	if len(bullets) > height {
+		height = len(bullets)
+	}
+	offset := (height - len(bullets)) / 2
+
+	lines := make([]string, height)
+	for i := range lines {
+		pad := ""
+		if i < len(donut) {
+			pad = donut[i]
+		}
+		lines[i] = pad + strings.Repeat(" ", dw-lipgloss.Width(pad)) + strings.Repeat(" ", gap)
+	}
+	for i, b := range bullets {
+		lines[offset+i] += b
+	}
+	return lines, true
 }
 
 func (o Options) bullet(w int, text string) []string {
@@ -461,32 +551,57 @@ func (o Options) bullet(w int, text string) []string {
 	return out
 }
 
-func seasonBar(mean, median float64, halfW int, maxAbs float64, ascii bool) string {
-	cells := make([]rune, 2*halfW+1)
-	for i := range cells {
-		cells[i] = ' '
+// seasonBar menggambar bar divergen di sekitar nol: track redup, garis nol
+// di tengah, isi berwarna sesuai tanda mean, penanda median, dan setengah
+// blok di ujung supaya panjangnya tidak membulat kasar.
+func (o Options) seasonBar(mean, median float64, halfW int, maxAbs float64) string {
+	width := 2*halfW + 1
+	track, center, fill, mark := "·", "│", "█", "◆"
+	if o.ASCII {
+		track, center, fill, mark = ".", "|", "#", "*"
 	}
-	center := halfW
-	col := func(v float64) int {
-		c := center + int(math.Round(v/maxAbs*float64(halfW)))
-		return clamp(c, 0, len(cells)-1)
+
+	chars := make([]string, width)
+	styles := make([]lipgloss.Style, width)
+	for i := range chars {
+		chars[i], styles[i] = track, o.Styles.Dim
 	}
-	fill := '█'
-	marker := '|'
-	if ascii {
-		fill = '#'
-		marker = '|'
+	chars[halfW], styles[halfW] = center, o.Styles.Dim
+
+	colAt := func(v float64) float64 {
+		return float64(halfW) + v/maxAbs*float64(halfW)
 	}
-	end := col(mean)
-	lo, hi := center, end
-	if lo > hi {
-		lo, hi = hi, lo
+	fillStyle := o.upDown(mean)
+
+	xf := colAt(mean)
+	switch {
+	case xf > float64(halfW):
+		end := min(int(math.Floor(xf)), width-1)
+		for i := halfW; i <= end; i++ {
+			chars[i], styles[i] = fill, fillStyle
+		}
+		if frac := xf - math.Floor(xf); frac >= 0.5 && end+1 < width && !o.ASCII {
+			chars[end+1], styles[end+1] = "▌", fillStyle
+		}
+	case xf < float64(halfW):
+		start := max(int(math.Ceil(xf)), 0)
+		for i := start; i <= halfW; i++ {
+			chars[i], styles[i] = fill, fillStyle
+		}
+		if frac := math.Ceil(xf) - xf; frac >= 0.5 && start-1 >= 0 && !o.ASCII {
+			chars[start-1], styles[start-1] = "▐", fillStyle
+		}
 	}
-	for i := lo; i <= hi; i++ {
-		cells[i] = fill
+
+	// Penanda median ditaruh paling akhir supaya tidak tertutup isi bar.
+	markCol := clamp(int(math.Round(colAt(median))), 0, width-1)
+	chars[markCol], styles[markCol] = mark, o.Styles.Accent
+
+	var b strings.Builder
+	for i := range chars {
+		b.WriteString(o.st(styles[i], chars[i]))
 	}
-	cells[col(median)] = marker
-	return string(cells)
+	return b.String()
 }
 
 func label(name string, o Options) string {

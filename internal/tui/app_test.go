@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/MinatoAka/NewChronos/internal/render"
+	"github.com/MinatoAka/NewChronos/internal/report"
 	"github.com/MinatoAka/NewChronos/internal/version"
 )
 
@@ -280,6 +283,93 @@ func TestMouseWheelScrolls(t *testing.T) {
 	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
 	if got := m.activeTab().scroll; got != start {
 		t.Errorf("wheel down: scroll %d, mau %d", got, start)
+	}
+}
+
+func hasBraille(s string) bool {
+	for _, r := range s {
+		if r >= 0x2800 && r <= 0x28FF {
+			return true
+		}
+	}
+	return false
+}
+
+// TestSeasonDonutFollowsSidebar memastikan donat pindah tempat: di sisi
+// kiri blok insight saat sidebar tersembunyi, dan hilang dari laporan
+// utama saat sidebar tampil (karena pindah ke sidebar).
+func TestSeasonDonutFollowsSidebar(t *testing.T) {
+	prepare := func(m *Model) {
+		tab := m.activeTab()
+		tab.ready, tab.loading = true, false
+		tab.rep = report.Dummy(tab.sym, fixed)
+	}
+	insightLine := func(lines []string) (string, bool) {
+		for _, ln := range lines {
+			if strings.Contains(ln, "Paling cuan") {
+				return ln, true
+			}
+		}
+		return "", false
+	}
+
+	narrow := newTest(50, 24) // sidebar tersembunyi (<63 kolom)
+	prepare(narrow)
+	ln, ok := insightLine(narrow.reportLines())
+	if !ok {
+		t.Fatal("baris insight tidak ditemukan")
+	}
+	if !hasBraille(ln) {
+		t.Errorf("tanpa sidebar donat harus di kiri insight, dapat %q", ln)
+	}
+
+	wide := newTest(100, 30) // sidebar tampil
+	prepare(wide)
+	ln, ok = insightLine(wide.reportLines())
+	if !ok {
+		t.Fatal("baris insight tidak ditemukan")
+	}
+	if hasBraille(ln) {
+		t.Errorf("dengan sidebar laporan utama tidak boleh memuat donat, dapat %q", ln)
+	}
+}
+
+func TestSidebarDonut(t *testing.T) {
+	m := newTest(100, 30)
+	tab := m.activeTab()
+	tab.ready, tab.loading = true, false
+	tab.rep = report.Dummy(tab.sym, fixed)
+
+	joined := strings.Join(m.sidebarLines(24, 44), "\n")
+	if !strings.Contains(joined, "KONSISTEN") {
+		t.Fatalf("sidebar tanpa blok KONSISTEN:\n%s", joined)
+	}
+	ins := tab.rep.Insight
+	want := fmt.Sprintf("%s · win %.0f%%", render.Month(int(ins.SteadyMonth)), ins.SteadyWin)
+	if !strings.Contains(joined, want) {
+		t.Errorf("sidebar tidak memuat %q:\n%s", want, joined)
+	}
+	if !hasBraille(joined) {
+		t.Errorf("donat sidebar harus braille:\n%s", joined)
+	}
+}
+
+func TestSidebarDonutASCII(t *testing.T) {
+	m := New(Options{NoColor: true, ASCII: true, Now: func() time.Time { return fixed }})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	tab := m.activeTab()
+	tab.ready, tab.loading = true, false
+	tab.rep = report.Dummy(tab.sym, fixed)
+
+	joined := strings.Join(m.sidebarLines(24, 44), "\n")
+	if hasBraille(joined) {
+		t.Fatalf("sidebar ASCII memuat braille:\n%s", joined)
+	}
+	if !strings.Contains(joined, "KONSISTEN") {
+		t.Errorf("sidebar ASCII tanpa blok KONSISTEN:\n%s", joined)
+	}
+	if !strings.Contains(joined, "#") {
+		t.Errorf("donat ASCII harus berupa bar '#'/'-' saat ini:\n%s", joined)
 	}
 }
 
