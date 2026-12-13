@@ -151,13 +151,13 @@ func (m *Model) statusNote(t *tab) string {
 	if t.err != nil {
 		return "gagal: " + truncate(t.err.Error(), 48)
 	}
-	// Status bar itu sempit dan berbagi baris dengan hint kanan, jadi
-	// "adjusted" ditulis pendek ("adj") — bentuk panjangnya tetap ada
-	// di sidebar/plain. Tanpa ini note crypto selalu lebih panjang
-	// dari stock dan hint kanan terdesak keluar di lebar menengah.
-	adj := "adj tidak"
+	// Nilai adjusted memakai yes/no secara konsisten di status bar,
+	// sidebar, dan meta plain. Bentuk "no" yang pendek (dibanding
+	// "tidak") membantu note crypto muat di lebar menengah tanpa
+	// mengorbankan hint kanan status bar.
+	adj := "adjusted no"
 	if t.rep.Adjusted {
-		adj = "adj ya"
+		adj = "adjusted yes"
 	}
 	return fmt.Sprintf("%s · cache %s · %s", t.rep.Source, report.FormatDuration(t.rep.CacheAge), adj)
 }

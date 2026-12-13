@@ -1345,7 +1345,7 @@ func (m *Model) statusView(w int) string {
 		// Hint kanan selalu tampil di lebar >= 76 supaya seragam antar
 		// profil. Sebelumnya hint dibuang bila sisi kiri kepanjangan —
 		// dan note crypto selalu lebih panjang dari stock ("indodax ·
-		// adj tidak" vs "yahoo · adj ya") — sehingga hint hilang khusus
+		// adjusted no" vs "yahoo · adjusted yes") — sehingga hint hilang khusus
 		// di crypto pada lebar yang sama. Sekarang sisi kirilah yang
 		// dipotong; pesannya tetap utuh lewat toast di body.
 		left = truncate(left, w-rightW)
@@ -1626,9 +1626,9 @@ func (m *Model) sidebarContent(width int) []string {
 		case t.err != nil && !t.ready:
 			out = append(out, truncate(m.kv("status", "gagal", width), width))
 		default:
-			adj := "tidak"
+			adj := "no"
 			if t.rep.Adjusted {
-				adj = "ya"
+				adj = "yes"
 			}
 			umur := report.FormatDuration(t.rep.CacheAge)
 			umurLine := m.kv("umur", umur, width)

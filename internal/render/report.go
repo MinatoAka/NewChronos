@@ -108,9 +108,9 @@ func Lines(r report.Report, o Options) []string {
 	if !o.HideDupMeta {
 		meta = append(meta, "cache "+report.FormatDuration(r.CacheAge))
 		if r.Adjusted {
-			meta = append(meta, "adjusted ya")
+			meta = append(meta, "adjusted yes")
 		} else {
-			meta = append(meta, "adjusted tidak")
+			meta = append(meta, "adjusted no")
 		}
 	}
 	if r.AsOf != "" {

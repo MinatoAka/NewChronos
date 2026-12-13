@@ -173,8 +173,8 @@ func TestSidebarFooter(t *testing.T) {
 
 // TestStatusHintsUniformAcrossProfiles mengunci bug lama: hint kanan
 // status bar ("? help  ctrl+p cmd  ctrl+x leader") hilang khusus di
-// profil crypto, karena note crypto ("indodax · adj tidak") lebih
-// panjang dari stock ("yahoo · adj ya") sehingga hint terdesak keluar
+// profil crypto, karena note crypto ("indodax · adjusted no") lebih
+// panjang dari stock ("yahoo · adjusted yes") sehingga hint terdesak keluar
 // di lebar 76-80 — padahal perilaku UI harus seragam antar profil.
 func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 	makeModel := func(mkt market.Market, source string, adjusted bool) *Model {
@@ -195,6 +195,13 @@ func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 	models := map[string]*Model{
 		"crypto": makeModel(market.Crypto, "indodax", false),
 		"stock":  makeModel(market.IDX, "yahoo", true),
+	}
+	// Kata "adjusted" tetap penuh; nilainya yes/no di semua profil.
+	if got := models["crypto"].statusNote(models["crypto"].activeTab()); !strings.Contains(got, "adjusted no") {
+		t.Errorf("note crypto = %q, mau memuat 'adjusted no'", got)
+	}
+	if got := models["stock"].statusNote(models["stock"].activeTab()); !strings.Contains(got, "adjusted yes") {
+		t.Errorf("note stock = %q, mau memuat 'adjusted yes'", got)
 	}
 	for _, w := range []int{76, 80, 100} {
 		for name, m := range models {

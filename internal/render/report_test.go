@@ -39,7 +39,7 @@ func TestLinesFitWidth(t *testing.T) {
 func TestLinesHideDupMeta(t *testing.T) {
 	rep := dummy(t)
 	plain := String(rep, Options{Width: 100})
-	if !strings.Contains(plain, "adjusted tidak") {
+	if !strings.Contains(plain, "adjusted no") {
 		t.Errorf("mode plain harus tetap menampilkan baris meta:\n%s", plain)
 	}
 

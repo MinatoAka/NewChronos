@@ -8,7 +8,7 @@ Contoh output plain lengkap untuk BTC/IDR (angka mengikuti data pasar saat conto
 
 ```text
 BTC/IDR
-indodax · profil crypto 20/50/200 · ema 20/50 · cache 3m · adjusted tidak · 11 Des 2026
+indodax · profil crypto 20/50/200 · ema 20/50 · cache 3m · adjusted no · 11 Des 2026
 859.782.000  (-0,6%)
 
 Chart · 90 candle
