@@ -263,9 +263,10 @@ dipakai kalau profil tersebut belum punya daftar sama sekali.
 
 ## Konfigurasi
 
-Konfigurasi bersifat opsional. Repo menyertakan `config.json` siap pakai
-(tanpa kredensial apa pun) yang bisa langsung diubah. Tanpa file tersebut,
-NewChronos menggunakan default berikut:
+Konfigurasi bersifat opsional. Repo menyertakan `config.example.json`
+siap pakai (tanpa kredensial apa pun); salin menjadi `config.json` bila
+ingin menggunakannya — file lokal itu diabaikan Git. Tanpa file
+tersebut, NewChronos menggunakan default berikut:
 
 - Simbol: `BTC/IDR`, `ETH/IDR`, dan `SOL/IDR`
 - Profil: `crypto`
@@ -281,10 +282,10 @@ saham bawaan `BBCA.JK`, `BBRI.JK`, `TLKM.JK` dipakai. Untuk saham US/Yahoo
 universal gunakan `"market": "us"` atau `--market us`; profil `us` dan saham
 bawaan `AAPL`, `MSFT`, `NVDA` dipakai.
 
-Untuk menggunakan file kustom, salin `config.json` lalu arahkan aplikasinya:
+Untuk menggunakan file kustom, salin `config.example.json` lalu arahkan aplikasinya:
 
 ```bash
-cp config.json configku.json
+cp config.example.json configku.json
 ./chronos --config configku.json
 ```
 
@@ -438,7 +439,7 @@ Keybind utama:
 
 Keybind dapat di-override melalui objek `keys` di `config.json`. Nama aksi
 yang valid beserta contoh lengkapnya tersedia di
-[`config.json`](config.json). Bantuan di dalam TUI selalu
+[`config.example.json`](config.example.json). Bantuan di dalam TUI selalu
 menampilkan binding yang sedang aktif.
 
 ## Struktur Proyek
@@ -458,7 +459,8 @@ NewChronos/
 │   ├── technical/        # SMA, EMA, cross, S&R, dan seasonality
 │   ├── tui/              # Antarmuka Bubble Tea
 │   └── version/          # Versi rilis aplikasi
-├── config.json           # Konfigurasi siap pakai (tanpa kredensial)
+├── config.example.json   # Contoh konfigurasi siap salin (tanpa kredensial)
+├── .gitignore            # Mengabaikan config.json/cache lokal pengguna
 └── README.md
 ```
 
