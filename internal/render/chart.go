@@ -35,26 +35,79 @@ func (o Options) chartLines(r report.Report, w int) []string {
 
 	c := r.Chart
 	out := o.heading(fmt.Sprintf("Chart · %d candle", c.Days), w)
-	out = append(out, o.wrapStyled(o.chartMeta(c), w, o.Styles.Dim)...)
+	out = append(out, o.chartMetaLines(c, w)...)
 	out = append(out, o.chartPlot(c, w, r.Symbol)...)
 	return out
 }
 
-func (o Options) chartMeta(c *report.ChartBlock) string {
+// chartMetaLines menyusun baris keterangan chart. Tiap item legenda
+// diberi warna yang sama dengan serinya di plot — close biru (Accent),
+// EMA cepat hijau (Up), EMA lambat kuning (Warn) — supaya pembaca
+// langsung bisa mencocokkan tanpa menghafal warna. Rentang tanggal dan
+// pemisah tetap redup. Kata dibungkus per kata seperti wrapText, jadi
+// lebar sempit tetap aman.
+func (o Options) chartMetaLines(c *report.ChartBlock, w int) []string {
 	first, _ := chartDate(c.Points[0].Date)
 	last, _ := chartDate(c.Points[len(c.Points)-1].Date)
 	closeCh, fastCh, slowCh := "●", "·", "+"
 	if o.ASCII {
-		closeCh, fastCh = "*", "."
+		closeCh, fastCh = "*", "o"
 	}
-	items := []string{closeCh + " close"}
+
+	// token adalah satu kata legenda. gap adalah spasi sebelum kata itu
+	// saat masih satu baris; di awal baris baru gap dibuang.
+	type token struct {
+		gap    string
+		plain  string
+		styled string
+	}
+	var tokens []token
+	add := func(gap, plain string, style lipgloss.Style) {
+		tokens = append(tokens, token{gap, plain, o.st(style, plain)})
+	}
+	for i, word := range strings.Fields(first) {
+		gap := " "
+		if i == 0 {
+			gap = ""
+		}
+		add(gap, word, o.Styles.Dim)
+	}
+	add(" ", "–", o.Styles.Dim)
+	for _, word := range strings.Fields(last) {
+		add(" ", word, o.Styles.Dim)
+	}
+	add("  ", "·", o.Styles.Dim)
+	add(" ", closeCh, o.Styles.Accent)
+	add(" ", "close", o.Styles.Accent)
 	if c.EMAFast > 0 && len(c.Fast) == len(c.Points) {
-		items = append(items, fmt.Sprintf("%s ema%d", fastCh, c.EMAFast))
+		add("   ", fastCh, o.Styles.Up)
+		add(" ", fmt.Sprintf("ema%d", c.EMAFast), o.Styles.Up)
 	}
 	if c.EMASlow > 0 && len(c.Slow) == len(c.Points) {
-		items = append(items, fmt.Sprintf("%s ema%d", slowCh, c.EMASlow))
+		add("   ", slowCh, o.Styles.Warn)
+		add(" ", fmt.Sprintf("ema%d", c.EMASlow), o.Styles.Warn)
 	}
-	return first + " – " + last + "  ·  " + strings.Join(items, "   ")
+
+	var lines []string
+	cur, curW := "", 0
+	for _, tok := range tokens {
+		tw := lipgloss.Width(tok.plain)
+		if curW > 0 && curW+lipgloss.Width(tok.gap)+tw > w {
+			lines = append(lines, cur)
+			cur, curW = tok.styled, tw
+			continue
+		}
+		if curW > 0 {
+			cur += tok.gap
+			curW += lipgloss.Width(tok.gap)
+		}
+		cur += tok.styled
+		curW += tw
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
 }
 
 func (o Options) chartPlot(c *report.ChartBlock, w int, sym market.Symbol) []string {
@@ -148,8 +201,9 @@ func (o Options) asciiCellAt(c *report.ChartBlock, lo, hi float64, plotW int) fu
 	return func(x, row int) (string, lipgloss.Style) { return o.chartCell(cells[x][row]) }
 }
 
-// brailleCellAt menggambar tiga seri ke kanvas braille lalu memilih warna
-// per sel: harga menang, disusul EMA cepat dan lambat.
+// brailleCellAt menggambar tiga seri ke kanvas braille. Harga tampil
+// sebagai bulatan besar, EMA sebagai titik braille; kalau bertumpuk harga
+// yang menang.
 func (o Options) brailleCellAt(c *report.ChartBlock, lo, hi float64, plotW int) func(x, row int) (string, lipgloss.Style) {
 	dotW, dotH := plotW*2, chartRows*4
 	closeM := newBrailleCanvas(plotW)
@@ -165,18 +219,19 @@ func (o Options) brailleCellAt(c *report.ChartBlock, lo, hi float64, plotW int) 
 	}
 
 	return func(x, row int) (string, lipgloss.Style) {
-		mask := closeM[x][row] | fastM[x][row] | slowM[x][row]
+		if closeM[x][row] != 0 {
+			// Harga digambar sebagai bulatan besar supaya beda jelas dari
+			// titik-titik EMA, termasuk saat warna tidak terlihat.
+			return "●", o.Styles.Accent
+		}
+		mask := fastM[x][row] | slowM[x][row]
 		if mask == 0 {
 			return " ", o.Styles.Dim
 		}
-		switch {
-		case closeM[x][row] != 0:
-			return string(rune(0x2800 + int(mask))), o.Styles.Accent
-		case fastM[x][row] != 0:
+		if fastM[x][row] != 0 {
 			return string(rune(0x2800 + int(mask))), o.Styles.Up
-		default:
-			return string(rune(0x2800 + int(mask))), o.Styles.Warn
 		}
+		return string(rune(0x2800 + int(mask))), o.Styles.Warn
 	}
 }
 
@@ -294,7 +349,7 @@ func (o Options) chartCell(kind byte) (string, lipgloss.Style) {
 		return "●", o.Styles.Accent
 	case cellFast:
 		if o.ASCII {
-			return ".", o.Styles.Up
+			return "o", o.Styles.Up
 		}
 		return "·", o.Styles.Up
 	case cellSlow:

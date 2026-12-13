@@ -106,18 +106,23 @@ func TestSeasonGraphWithDonut(t *testing.T) {
 	if !strings.Contains(joined, "⣿") {
 		t.Errorf("gauge winrate harus tampil:\n%s", joined)
 	}
-	// Angka winrate cukup di dalam donat, bukan di bullet.
+	// Bullet ringkasan selalu menulis persentase lengkap, baik donat
+	// tampil maupun tidak.
 	steady := fmt.Sprintf("(%.0f%%)", rep.Insight.SteadyWin)
+	found := false
 	for _, ln := range lines {
 		if strings.Contains(ln, "Paling konsisten") && strings.Contains(ln, steady) {
-			t.Errorf("bullet mengulang winrate %s:\n%s", steady, ln)
+			found = true
 		}
+	}
+	if !found {
+		t.Errorf("bullet Paling konsisten harus memuat winrate %s:\n%s", steady, joined)
 	}
 }
 
 func TestWinGaugeCapsule(t *testing.T) {
 	got := Options{}.winGauge(82, 6, 3)
-	want := "⣿⣿⡇⣿⣿⡇⡀82%⢀⣿⣿⡇⣿⣿⡇"
+	want := "⡇⡇⡇⡇⡇⣿⡀82%⢀⣿⣿⣿⣿⣿⡇"
 	if got != want {
 		t.Errorf("gauge unicode = %q, mau %q", got, want)
 	}
@@ -125,8 +130,21 @@ func TestWinGaugeCapsule(t *testing.T) {
 		t.Errorf("lebar gauge = %d, mau 17", w)
 	}
 
+	// Isian mengikuti persentase: 82% hampir penuh di kanan, kiri tipis.
+	full := Options{}.winGauge(100, 6, 3)
+	if !strings.Contains(full, "⡇⡇⡇⡇⡇⡇⡀100%⢀⣿⣿⣿⣿⣿⣿") {
+		t.Errorf("gauge 100%% salah: %q", full)
+	}
+	low := Options{}.winGauge(20, 9, 3)
+	if got := strings.Count(low, "⣿"); got != 9 {
+		t.Errorf("gauge 20%% punya %d sel terisi, mau 9: %q", got, low)
+	}
+	if !strings.HasPrefix(low, "⡇⡇⣿") {
+		t.Errorf("gauge 20%% sisi kalah harus tipis: %q", low)
+	}
+
 	ascii := Options{ASCII: true}.winGauge(82, 6, 3)
-	if ascii != "======82%======" {
+	if ascii != ".....-82%#####." {
 		t.Errorf("gauge ascii = %q", ascii)
 	}
 	for _, r := range ascii {

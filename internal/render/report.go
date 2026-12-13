@@ -38,6 +38,12 @@ type Options struct {
 	// termasuk kolom win. TUI memakainya saat sidebar aktif supaya pane
 	// laporan tidak penuh grafik.
 	HideSeasonGraph bool
+	// HideDupMeta menyembunyikan hanya item meta yang sudah tampil di
+	// footer TUI (sumber, cache, adjusted) dari baris meta di bawah
+	// judul simbol. Profil dan asof tetap tampil supaya bagian atas
+	// laporan tidak terlalu pendek. Mode --plain tidak punya footer,
+	// jadi semua item tetap tampil di sana.
+	HideDupMeta bool
 }
 
 func (o Options) width() int {
@@ -83,11 +89,18 @@ func Lines(r report.Report, o Options) []string {
 	var out []string
 
 	out = append(out, o.st(o.Styles.Title, r.Symbol.String()))
-	meta := []string{r.Source, "profil " + r.Profile, "cache " + report.FormatDuration(r.CacheAge)}
-	if r.Adjusted {
-		meta = append(meta, "adjusted ya")
-	} else {
-		meta = append(meta, "adjusted tidak")
+	meta := []string{}
+	if !o.HideDupMeta {
+		meta = append(meta, r.Source)
+	}
+	meta = append(meta, "profil "+r.Profile)
+	if !o.HideDupMeta {
+		meta = append(meta, "cache "+report.FormatDuration(r.CacheAge))
+		if r.Adjusted {
+			meta = append(meta, "adjusted ya")
+		} else {
+			meta = append(meta, "adjusted tidak")
+		}
 	}
 	if r.AsOf != "" {
 		meta = append(meta, r.AsOf)
@@ -344,7 +357,7 @@ func (o Options) srLines(r report.Report, w int) []string {
 		if showTouches {
 			line += "  " + fmt.Sprintf("disentuh %dx", lv.Touches)
 		}
-		out = append(out, o.st(o.Styles.Dim, line))
+		out = append(out, o.st(o.upDown(lv.DistancePct), line))
 	}
 	if !emitted {
 		out = append(out, priceLine())
@@ -386,7 +399,7 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 
 	ins := r.Insight
 	bestText, worstText := "", ""
-	steadyShort, steadyFull := "", ""
+	steadyText := ""
 	if ins.HasBest {
 		bestText = fmt.Sprintf("Paling cuan (mean): %s (%s)", Month(int(ins.BestMonth)), Pct(ins.BestMean, true))
 	}
@@ -394,15 +407,15 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 		worstText = fmt.Sprintf("Paling rugi (mean): %s (%s)", Month(int(ins.WorstMonth)), Pct(ins.WorstMean, true))
 	}
 	if ins.HasSteady {
-		steadyShort = fmt.Sprintf("Paling konsisten (winrate): %s", Month(int(ins.SteadyMonth)))
-		steadyFull = fmt.Sprintf("%s (%.0f%%)", steadyShort, ins.SteadyWin)
+		steadyText = fmt.Sprintf("Paling konsisten (winrate): %s (%.0f%%)",
+			Month(int(ins.SteadyMonth)), ins.SteadyWin)
 	}
 
 	// Donat adalah representasi grafis winrate. Kalau grafik seasonality
 	// disembunyikan (sidebar aktif), winrate kembali jadi teks biasa.
 	var donut []string
 	if !o.HideSeasonGraph && ins.HasSteady {
-		if lines, ok := o.seasonWithDonut(bestText, worstText, steadyShort, ins.SteadyWin, w); ok {
+		if lines, ok := o.seasonWithDonut(bestText, worstText, steadyText, ins.SteadyWin, w); ok {
 			donut = lines
 		}
 	}
@@ -435,7 +448,7 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 	if len(donut) > 0 {
 		return append(out, donut...)
 	}
-	for _, text := range []string{bestText, worstText, steadyFull} {
+	for _, text := range []string{bestText, worstText, steadyText} {
 		if text == "" {
 			continue
 		}
@@ -557,46 +570,55 @@ func (o Options) seasonGauges(rows []report.SeasonRow, meanStrs, medStrs []strin
 	return out
 }
 
-// winGauge menggambar lencana winrate bergaya donat: dinding braille di
-// kiri berwarna merah dan di kanan berwarna hijau, angka winrate di
-// tengah, dengan titik kecil sebagai pembatas. Bentuknya sengaja tetap
-// supaya semua baris sejajar rapi seperti cincin donat, bukan bar yang
-// panjangnya berubah-ubah.
+// winGauge menggambar lencana winrate: dinding kiri terisi merah sebesar
+// porsi kalah dan dinding kanan terisi hijau sebesar porsi menang, jadi
+// panjang isian mengikuti persentase. Sel yang belum terisi dibiarkan
+// abu-abu, angka winrate duduk di tengah. Bentuk luarnya tetap supaya
+// semua baris sejajar rapi.
 func (o Options) winGauge(win float64, wing, labelW int) string {
 	win = math.Max(0, math.Min(100, win))
 	label := fmt.Sprintf("%.0f%%", win)
+	if labelW < len(label) {
+		labelW = len(label)
+	}
 	pad := labelW - len(label)
 	padLeft := pad / 2
 
-	if o.ASCII {
-		return o.st(o.Styles.Down, strings.Repeat("=", wing)) +
-			strings.Repeat(" ", padLeft) + o.st(o.Styles.Accent, label) +
-			strings.Repeat(" ", pad-padLeft) +
-			o.st(o.Styles.Up, strings.Repeat("=", wing))
-	}
+	leftFill := int(math.Round((100 - win) / 100 * float64(wing)))
+	rightFill := int(math.Round(win / 100 * float64(wing)))
 
-	wall := func() string {
+	if o.ASCII {
 		var b strings.Builder
-		for i := 0; i < wing; i++ {
-			// Pola dua blok penuh lalu satu garis supaya tepinya lurus
-			// tapi tetap bertekstur braille.
-			if i%3 == 2 {
-				b.WriteString("⡇")
-			} else {
-				b.WriteString("⣿")
-			}
-		}
+		b.WriteString(strings.Repeat(".", wing-leftFill))
+		b.WriteString(o.st(o.Styles.Down, strings.Repeat("-", leftFill)))
+		b.WriteString(strings.Repeat(" ", padLeft))
+		b.WriteString(o.st(o.Styles.Accent, label))
+		b.WriteString(strings.Repeat(" ", pad-padLeft))
+		b.WriteString(o.st(o.Styles.Up, strings.Repeat("#", rightFill)))
+		b.WriteString(strings.Repeat(".", wing-rightFill))
 		return b.String()
 	}
 
 	var b strings.Builder
-	b.WriteString(o.st(o.Styles.Down, wall()))
+	for i := 0; i < wing; i++ {
+		if i >= wing-leftFill {
+			b.WriteString(o.st(o.Styles.Down, "⣿"))
+		} else {
+			b.WriteString(o.st(o.Styles.Dim, "⡇"))
+		}
+	}
 	b.WriteString(o.st(o.Styles.Down, "⡀"))
 	b.WriteString(strings.Repeat(" ", padLeft))
 	b.WriteString(o.st(o.Styles.Accent, label))
 	b.WriteString(strings.Repeat(" ", pad-padLeft))
 	b.WriteString(o.st(o.Styles.Up, "⢀"))
-	b.WriteString(o.st(o.Styles.Up, wall()))
+	for i := 0; i < wing; i++ {
+		if i < rightFill {
+			b.WriteString(o.st(o.Styles.Up, "⣿"))
+		} else {
+			b.WriteString(o.st(o.Styles.Dim, "⡇"))
+		}
+	}
 	return b.String()
 }
 

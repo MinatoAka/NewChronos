@@ -36,6 +36,25 @@ func TestLinesFitWidth(t *testing.T) {
 	}
 }
 
+func TestLinesHideDupMeta(t *testing.T) {
+	rep := dummy(t)
+	plain := String(rep, Options{Width: 100})
+	if !strings.Contains(plain, "adjusted tidak") {
+		t.Errorf("mode plain harus tetap menampilkan baris meta:\n%s", plain)
+	}
+
+	hidden := Lines(rep, Options{Width: 100, HideDupMeta: true})
+	joined := strings.Join(hidden, "\n")
+	if strings.Contains(joined, "adjusted") || strings.Contains(joined, "cache 2m") {
+		t.Errorf("HideDupMeta masih menampilkan item yang sudah ada di footer:\n%s", joined)
+	}
+	// Profil dan asof bukan duplikasi footer, jadi tetap tampil supaya
+	// bagian atas laporan tidak terlalu pendek.
+	if !strings.Contains(joined, "profil crypto") || !strings.Contains(joined, rep.AsOf) {
+		t.Errorf("HideDupMeta membuang profil/asof yang bukan duplikasi:\n%s", joined)
+	}
+}
+
 func TestASCIIOutputIsPureASCII(t *testing.T) {
 	rep := dummy(t)
 	for _, w := range []int{40, 80, 120} {
@@ -174,6 +193,49 @@ func TestChartRendered(t *testing.T) {
 	for _, want := range []string{"Chart · 90 candle", "● close", "ema20", "ema50"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("chart tidak memuat %q", want)
+		}
+	}
+}
+
+func TestChartLegendColored(t *testing.T) {
+	rep := dummy(t)
+	lines := Options{Width: 100, Styles: DefaultStyles(true)}.chartLines(rep, 100)
+	plain := ansi.Strip(strings.Join(lines, "\n"))
+	// Tanpa melihat kode ANSI (profil warna tergantung terminal), teks
+	// legenda setelah dilepas warnanya harus tetap utuh dan terbaca.
+	for _, want := range []string{"● close", "· ema20", "+ ema50"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("legenda chart hilang setelah warna dilepas, tidak memuat %q:\n%s", want, plain)
+		}
+	}
+	for _, ln := range lines {
+		if got := ansi.StringWidth(ln); got > 100 {
+			t.Errorf("baris chart melebihi lebar: %d kolom %q", got, ln)
+		}
+	}
+}
+
+func TestChartLegendASCII(t *testing.T) {
+	out := String(dummy(t), Options{Width: 100, ASCII: true})
+	for _, want := range []string{"* close", "o ema20", "+ ema50"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("legenda ascii tidak memuat %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestChartLegendHasDatesAndSeries(t *testing.T) {
+	rep := dummy(t)
+	lines := Options{Width: 100}.chartMetaLines(rep.Chart, 100)
+	joined := strings.Join(lines, "\n")
+	// Legenda tetap memuat rentang tanggal dan seri seperti semula;
+	// yang dikurangi hanya duplikasi dengan footer TUI.
+	if !strings.Contains(joined, "2026") {
+		t.Errorf("legenda chart kehilangan rentang tanggal:\n%s", joined)
+	}
+	for _, want := range []string{"● close", "· ema20", "+ ema50"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("legenda chart tidak memuat %q:\n%s", want, joined)
 		}
 	}
 }

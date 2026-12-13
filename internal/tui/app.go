@@ -1280,6 +1280,10 @@ func (m *Model) reportWindow(width, height int) []string {
 		Styles:          m.theme.Report,
 		ASCII:           m.theme.ASCII,
 		HideSeasonGraph: m.sidebarShown(),
+		// Sumber/cache/adjusted sudah ada di status bar bawah dan
+		// blok CACHE sidebar, jadi item itu saja yang dibuang dari
+		// baris meta atas; profil dan asof tetap tampil.
+		HideDupMeta: true,
 	})
 	maxScroll := len(lines) - height
 	if maxScroll < 0 {
@@ -1349,6 +1353,7 @@ func (m *Model) reportLines() []string {
 		Styles:          m.theme.Report,
 		ASCII:           m.theme.ASCII,
 		HideSeasonGraph: m.sidebarShown(),
+		HideDupMeta:     true,
 	})
 }
 
@@ -1503,19 +1508,30 @@ func (m *Model) sidebarContent(width int) []string {
 
 	if t := m.activeTab(); t != nil && t.ready && t.rep.Insight.HasSteady {
 		// Donat mini winrate di sidebar. Ukurannya sengaja kecil supaya
-		// tidak mendesak daftar simbol dan cache.
+		// tidak mendesak daftar simbol dan cache, dan posisinya ditengahkan
+		// supaya tidak menempel ke tepi kiri.
 		dw := width - 1
-		if dw > 6 {
-			dw = 6
+		if dw > 9 {
+			dw = 9
 		}
 		if dw >= 6 {
+			pad := (width - dw) / 2
+			if pad < 0 {
+				pad = 0
+			}
 			out = append(out, "", m.theme.Muted.Render("KONSISTEN"))
-			out = append(out, render.Donut(t.rep.Insight.SteadyWin, dw, render.Options{
+			for _, ln := range render.Donut(t.rep.Insight.SteadyWin, dw, render.Options{
 				Styles: m.theme.Report,
 				ASCII:  m.theme.ASCII,
-			})...)
-			out = append(out, truncate(m.theme.Muted.Render(
-				"  "+render.Month(int(t.rep.Insight.SteadyMonth))), width))
+			}) {
+				out = append(out, strings.Repeat(" ", pad)+ln)
+			}
+			label := render.Month(int(t.rep.Insight.SteadyMonth))
+			lpad := (width - ansi.StringWidth(label)) / 2
+			if lpad < 0 {
+				lpad = 0
+			}
+			out = append(out, truncate(strings.Repeat(" ", lpad)+m.theme.Muted.Render(label), width))
 		}
 	}
 

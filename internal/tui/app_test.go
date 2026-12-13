@@ -168,6 +168,28 @@ func TestSidebarFooter(t *testing.T) {
 	}
 }
 
+// TestReportLinesHideDupMeta memastikan hanya item meta yang dobel
+// dengan footer (sumber/cache/adjusted) yang dibuang dari baris meta
+// atas di TUI; profil tetap tampil supaya bagian atas tidak pendek.
+func TestReportLinesHideDupMeta(t *testing.T) {
+	m := newTest(100, 30)
+	tab := m.activeTab()
+	tab.ready, tab.loading = true, false
+	tab.rep = report.Dummy(tab.sym, fixed)
+
+	lines := m.reportLines()
+	if len(lines) < 2 {
+		t.Fatalf("reportLines terlalu pendek: %v", lines)
+	}
+	joined := strings.Join(lines, "\n")
+	if strings.Contains(joined, "adjusted") || strings.Contains(joined, "cache 2m") {
+		t.Errorf("laporan TUI masih menampilkan meta yang sudah ada di footer:\n%s", joined)
+	}
+	if !strings.Contains(joined, "profil crypto") {
+		t.Errorf("profil bukan duplikasi footer, harus tetap tampil:\n%s", joined)
+	}
+}
+
 func TestScrollClamped(t *testing.T) {
 	m := newTest(80, 12)
 	tab := m.activeTab()
