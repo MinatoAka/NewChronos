@@ -33,10 +33,10 @@ type Options struct {
 	Width  int
 	Styles Styles
 	ASCII  bool
-	// HideSeasonGraph menyembunyikan grafik seasonality (bar bulanan dan
-	// donat winrate). Tabel tetap tampil sebagai teks, termasuk kolom win.
-	// TUI memakainya saat sidebar aktif supaya pane laporan tidak penuh
-	// grafik.
+	// HideSeasonGraph menyembunyikan grafik seasonality (lencana winrate
+	// bulanan dan donat ringkasan). Tabel tetap tampil sebagai teks,
+	// termasuk kolom win. TUI memakainya saat sidebar aktif supaya pane
+	// laporan tidak penuh grafik.
 	HideSeasonGraph bool
 }
 
@@ -381,15 +381,6 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 	head := fmt.Sprintf("Seasonality · %d tahun · %d bulan", r.Season.Years, months)
 	out := o.heading(head, w)
 
-	maxAbs := 0.0
-	for _, row := range r.Season.Rows {
-		maxAbs = math.Max(maxAbs, math.Abs(row.Mean))
-		maxAbs = math.Max(maxAbs, math.Abs(row.Median))
-	}
-	if maxAbs == 0 {
-		maxAbs = 1
-	}
-
 	rows := append([]report.SeasonRow(nil), r.Season.Rows...)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Mean > rows[j].Mean })
 
@@ -415,7 +406,6 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 			donut = lines
 		}
 	}
-	showWin := len(donut) == 0
 
 	// Kolom angka dibuat selebar nilai terlebar supaya semua baris rata.
 	meanStrs := make([]string, len(rows))
@@ -428,6 +418,106 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 		medW = max(medW, len(medStrs[i]))
 	}
 
+	if o.HideSeasonGraph {
+		// Mode teks: tabel rata kolom, tanpa bar dan tanpa donat.
+		if table, ok := o.seasonTextTable(rows, meanStrs, medStrs, meanW, medW, w); ok {
+			out = append(out, table...)
+		} else {
+			out = append(out, o.seasonTextRows(rows, w, true)...)
+		}
+	} else {
+		out = append(out, o.seasonGauges(rows, meanStrs, medStrs, meanW, medW, w)...)
+	}
+
+	if len(out) > 0 {
+		out = append(out, "")
+	}
+	if len(donut) > 0 {
+		return append(out, donut...)
+	}
+	for _, text := range []string{bestText, worstText, steadyFull} {
+		if text == "" {
+			continue
+		}
+		out = append(out, o.bullet(w, text)...)
+	}
+	return out
+}
+
+// seasonTextTable menyusun tabel seasonality rata kolom untuk mode teks
+// (sidebar aktif). ok=false kalau bahkan header tidak muat, supaya
+// pemanggil bisa jatuh ke baris teks yang di-wrap.
+func (o Options) seasonTextTable(rows []report.SeasonRow, meanStrs, medStrs []string, meanW, medW, w int) ([]string, bool) {
+	nW, winW := len("n"), len("win")
+	for _, row := range rows {
+		nW = max(nW, len(fmt.Sprintf("%d", row.N)))
+		winW = max(winW, len(fmt.Sprintf("%.0f%%", row.Winrate)))
+	}
+
+	header := fmt.Sprintf("%-3s  %*s  %*s  %*s  %*s",
+		"bln", meanW, "mean", medW, "med", nW, "n", winW, "win")
+	withN := true
+	if lipgloss.Width(header) > w {
+		withN = false
+		header = fmt.Sprintf("%-3s  %*s  %*s  %*s",
+			"bln", meanW, "mean", medW, "med", winW, "win")
+	}
+	if lipgloss.Width(header) > w {
+		return nil, false
+	}
+
+	out := []string{o.st(o.Styles.Dim, header)}
+	for i, row := range rows {
+		name := fmt.Sprintf("%-3s", Month(int(row.Month)))
+		win := fmt.Sprintf("%.0f%%", row.Winrate)
+		var line string
+		if withN {
+			line = fmt.Sprintf("%s  %*s  %*s  %*d  %*s",
+				name, meanW, meanStrs[i], medW, medStrs[i], nW, row.N, winW, win)
+		} else {
+			line = fmt.Sprintf("%s  %*s  %*s  %*s",
+				name, meanW, meanStrs[i], medW, medStrs[i], winW, win)
+		}
+		if lipgloss.Width(line) > w {
+			return nil, false
+		}
+		out = append(out, o.st(o.upDown(row.Mean), line))
+	}
+	return out, true
+}
+
+// seasonTextRows adalah fallback teks saat tabel rata kolom tidak muat.
+func (o Options) seasonTextRows(rows []report.SeasonRow, w int, showWin bool) []string {
+	meanLbl, medLbl := "μ", "m"
+	if o.ASCII {
+		meanLbl, medLbl = "avg", "med"
+	}
+	var out []string
+	for _, row := range rows {
+		parts := []string{
+			fmt.Sprintf("%-3s", Month(int(row.Month))),
+			fmt.Sprintf("%s %s", meanLbl, Pct(row.Mean, true)),
+			fmt.Sprintf("%s %s", medLbl, Pct(row.Median, true)),
+			fmt.Sprintf("n=%d", row.N),
+		}
+		if showWin {
+			parts = append(parts, fmt.Sprintf("win %.0f%%", row.Winrate))
+		}
+		wrapped := wrapPartsPlain(parts, w-5, "  ")
+		for i, ln := range wrapped {
+			if i > 0 {
+				ln = "     " + ln
+			}
+			out = append(out, o.st(o.upDown(row.Mean), ln))
+		}
+	}
+	return out
+}
+
+// seasonGauges menggambar lencana winrate per bulan: dinding kiri merah
+// dan dinding kanan hijau, dengan angka winrate di tengah. Kalau lebar
+// tidak cukup, baris jatuh ke tabel teks rata kolom.
+func (o Options) seasonGauges(rows []report.SeasonRow, meanStrs, medStrs []string, meanW, medW, w int) []string {
 	meanLbl, medLbl := "μ", "m"
 	if o.ASCII {
 		meanLbl, medLbl = "avg", "med"
@@ -444,69 +534,70 @@ func (o Options) seasonLines(r report.Report, w int) []string {
 			meanLbl, meanW, meanStrs[i],
 			medLbl, medW, medStrs[i],
 			nW, n)
-		if showWin {
-			metrics[i] += fmt.Sprintf("  win %2.0f%%", row.Winrate)
-		}
 		metricsW = max(metricsW, lipgloss.Width(metrics[i]))
 	}
 
-	// Lebar bar mengikuti sisa ruang setelah kolom bulan dan metrik.
-	halfW := 0
-	if !o.HideSeasonGraph {
-		barW := w - 3 - 2 - 2 - metricsW
-		halfW = clamp((barW-1)/2, 0, 26)
-		if halfW < 4 {
-			halfW = 0
-		}
+	labelW := 0
+	for _, row := range rows {
+		labelW = max(labelW, len(fmt.Sprintf("%.0f%%", row.Winrate)))
 	}
-	if halfW > 0 {
-		marker, plus := "◆", "±"
-		if o.ASCII {
-			marker, plus = "*", "+/-"
-		}
-		out = append(out, o.st(o.Styles.Dim,
-			fmt.Sprintf("  skala %s%s · %s median", plus, Pct(maxAbs, false), marker)))
+	avail := w - 3 - 2 - 2 - metricsW - 2
+	wing := clamp((avail-labelW)/2, 3, 9)
+	gaugeW := 2*wing + 2 + labelW
+	if 3+2+gaugeW+2+metricsW > w {
+		return o.seasonTextRows(rows, w, true)
 	}
 
+	out := make([]string, 0, len(rows))
 	for i, row := range rows {
 		name := fmt.Sprintf("%-3s", Month(int(row.Month)))
-		style := o.upDown(row.Mean)
-		if halfW == 0 {
-			parts := []string{
-				name,
-				fmt.Sprintf("%s %s", meanLbl, Pct(row.Mean, true)),
-				fmt.Sprintf("%s %s", medLbl, Pct(row.Median, true)),
-				fmt.Sprintf("n=%d", row.N),
-			}
-			if showWin {
-				parts = append(parts, fmt.Sprintf("win %.0f%%", row.Winrate))
-			}
-			wrapped := wrapPartsPlain(parts, w-5, "  ")
-			for i, ln := range wrapped {
-				if i > 0 {
-					ln = "     " + ln
-				}
-				out = append(out, o.st(style, ln))
-			}
-			continue
-		}
-		out = append(out, name+"  "+o.seasonBar(row.Mean, row.Median, halfW, maxAbs)+
+		out = append(out, name+"  "+o.winGauge(row.Winrate, wing, labelW)+
 			"  "+o.st(o.Styles.Dim, metrics[i]))
 	}
-
-	if len(out) > 0 {
-		out = append(out, "")
-	}
-	if len(donut) > 0 {
-		return append(out, donut...)
-	}
-	for _, text := range []string{bestText, worstText, steadyFull} {
-		if text == "" {
-			continue
-		}
-		out = append(out, o.bullet(w, text)...)
-	}
 	return out
+}
+
+// winGauge menggambar lencana winrate bergaya donat: dinding braille di
+// kiri berwarna merah dan di kanan berwarna hijau, angka winrate di
+// tengah, dengan titik kecil sebagai pembatas. Bentuknya sengaja tetap
+// supaya semua baris sejajar rapi seperti cincin donat, bukan bar yang
+// panjangnya berubah-ubah.
+func (o Options) winGauge(win float64, wing, labelW int) string {
+	win = math.Max(0, math.Min(100, win))
+	label := fmt.Sprintf("%.0f%%", win)
+	pad := labelW - len(label)
+	padLeft := pad / 2
+
+	if o.ASCII {
+		return o.st(o.Styles.Down, strings.Repeat("=", wing)) +
+			strings.Repeat(" ", padLeft) + o.st(o.Styles.Accent, label) +
+			strings.Repeat(" ", pad-padLeft) +
+			o.st(o.Styles.Up, strings.Repeat("=", wing))
+	}
+
+	wall := func() string {
+		var b strings.Builder
+		for i := 0; i < wing; i++ {
+			// Pola dua blok penuh lalu satu garis supaya tepinya lurus
+			// tapi tetap bertekstur braille.
+			if i%3 == 2 {
+				b.WriteString("⡇")
+			} else {
+				b.WriteString("⣿")
+			}
+		}
+		return b.String()
+	}
+
+	var b strings.Builder
+	b.WriteString(o.st(o.Styles.Down, wall()))
+	b.WriteString(o.st(o.Styles.Down, "⡀"))
+	b.WriteString(strings.Repeat(" ", padLeft))
+	b.WriteString(o.st(o.Styles.Accent, label))
+	b.WriteString(strings.Repeat(" ", pad-padLeft))
+	b.WriteString(o.st(o.Styles.Up, "⢀"))
+	b.WriteString(o.st(o.Styles.Up, wall()))
+	return b.String()
 }
 
 // seasonWithDonut menyandingkan donat winrate di kiri tiga baris insight.
@@ -567,59 +658,6 @@ func (o Options) bullet(w int, text string) []string {
 		out = append(out, "    "+o.st(o.Styles.Dim, ln))
 	}
 	return out
-}
-
-// seasonBar menggambar bar divergen di sekitar nol: track redup, garis nol
-// di tengah, isi berwarna sesuai tanda mean, penanda median, dan setengah
-// blok di ujung supaya panjangnya tidak membulat kasar.
-func (o Options) seasonBar(mean, median float64, halfW int, maxAbs float64) string {
-	width := 2*halfW + 1
-	track, center, fill, mark := "·", "│", "█", "◆"
-	if o.ASCII {
-		track, center, fill, mark = ".", "|", "#", "*"
-	}
-
-	chars := make([]string, width)
-	styles := make([]lipgloss.Style, width)
-	for i := range chars {
-		chars[i], styles[i] = track, o.Styles.Dim
-	}
-	chars[halfW], styles[halfW] = center, o.Styles.Dim
-
-	colAt := func(v float64) float64 {
-		return float64(halfW) + v/maxAbs*float64(halfW)
-	}
-	fillStyle := o.upDown(mean)
-
-	xf := colAt(mean)
-	switch {
-	case xf > float64(halfW):
-		end := min(int(math.Floor(xf)), width-1)
-		for i := halfW; i <= end; i++ {
-			chars[i], styles[i] = fill, fillStyle
-		}
-		if frac := xf - math.Floor(xf); frac >= 0.5 && end+1 < width && !o.ASCII {
-			chars[end+1], styles[end+1] = "▌", fillStyle
-		}
-	case xf < float64(halfW):
-		start := max(int(math.Ceil(xf)), 0)
-		for i := start; i <= halfW; i++ {
-			chars[i], styles[i] = fill, fillStyle
-		}
-		if frac := math.Ceil(xf) - xf; frac >= 0.5 && start-1 >= 0 && !o.ASCII {
-			chars[start-1], styles[start-1] = "▐", fillStyle
-		}
-	}
-
-	// Penanda median ditaruh paling akhir supaya tidak tertutup isi bar.
-	markCol := clamp(int(math.Round(colAt(median))), 0, width-1)
-	chars[markCol], styles[markCol] = mark, o.Styles.Accent
-
-	var b strings.Builder
-	for i := range chars {
-		b.WriteString(o.st(styles[i], chars[i]))
-	}
-	return b.String()
 }
 
 func label(name string, o Options) string {

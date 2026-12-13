@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -293,10 +294,10 @@ func hasBraille(s string) bool {
 	return false
 }
 
-// TestSeasonGraphFollowsSidebar memastikan grafik seasonality hanya
-// tampil saat sidebar tersembunyi. Saat sidebar aktif, laporan memakai
-// tabel teks biasa lengkap dengan kolom win, dan sidebar tidak lagi
-// memuat donat.
+// TestSeasonGraphFollowsSidebar memastikan grafik winrate per bulan
+// hanya tampil saat sidebar tersembunyi. Saat sidebar aktif, laporan
+// memakai tabel teks biasa lengkap dengan kolom win, dan donat mini
+// kembali muncul di sidebar.
 func TestSeasonGraphFollowsSidebar(t *testing.T) {
 	prepare := func(m *Model) {
 		tab := m.activeTab()
@@ -326,10 +327,13 @@ func TestSeasonGraphFollowsSidebar(t *testing.T) {
 	prepare(narrow)
 	season := seasonSection(narrow.reportLines())
 	if !hasBraille(season) {
-		t.Errorf("tanpa sidebar donat harus tampil:\n%s", season)
+		t.Errorf("tanpa sidebar gauge winrate harus braille:\n%s", season)
 	}
-	if !strings.Contains(season, "skala ") {
-		t.Errorf("tanpa sidebar grafik seasonality harus tampil:\n%s", season)
+	if !strings.Contains(season, "⣿") {
+		t.Errorf("tanpa sidebar gauge winrate harus tampil:\n%s", season)
+	}
+	if strings.Contains(season, "win ") {
+		t.Errorf("tanpa sidebar kolom win tidak perlu tampil:\n%s", season)
 	}
 
 	wide := newTest(100, 30) // sidebar tampil
@@ -338,16 +342,23 @@ func TestSeasonGraphFollowsSidebar(t *testing.T) {
 	if hasBraille(season) {
 		t.Errorf("dengan sidebar seasonality tidak boleh memuat grafik braille:\n%s", season)
 	}
-	if strings.Contains(season, "skala ") {
-		t.Errorf("dengan sidebar grafik seasonality harus hilang:\n%s", season)
+	if strings.Contains(season, "⣿") {
+		t.Errorf("dengan sidebar gauge winrate harus hilang:\n%s", season)
 	}
-	if !strings.Contains(season, "win ") {
-		t.Errorf("dengan sidebar kolom win harus tampil sebagai teks:\n%s", season)
+	if !strings.Contains(season, "bln") || !strings.Contains(season, "win") {
+		t.Errorf("dengan sidebar tabel teks dengan header dan kolom win harus tampil:\n%s", season)
 	}
 
 	side := strings.Join(wide.sidebarLines(24, 44), "\n")
-	if strings.Contains(side, "KONSISTEN") || strings.Contains(side, "win ") {
-		t.Errorf("sidebar tidak boleh memuat blok seasonality:\n%s", side)
+	if !strings.Contains(side, "KONSISTEN") {
+		t.Errorf("sidebar harus memuat blok donat mini:\n%s", side)
+	}
+	if strings.Contains(side, "win ") {
+		t.Errorf("sidebar tidak boleh mengulang winrate di teks:\n%s", side)
+	}
+	ins := wide.activeTab().rep.Insight
+	if !strings.Contains(side, fmt.Sprintf("%.0f%%", ins.SteadyWin)) {
+		t.Errorf("donat sidebar harus memuat winrate %.0f%%:\n%s", ins.SteadyWin, side)
 	}
 }
 

@@ -1501,6 +1501,24 @@ func (m *Model) sidebarContent(width int) []string {
 		}
 	}
 
+	if t := m.activeTab(); t != nil && t.ready && t.rep.Insight.HasSteady {
+		// Donat mini winrate di sidebar. Ukurannya sengaja kecil supaya
+		// tidak mendesak daftar simbol dan cache.
+		dw := width - 1
+		if dw > 6 {
+			dw = 6
+		}
+		if dw >= 6 {
+			out = append(out, "", m.theme.Muted.Render("KONSISTEN"))
+			out = append(out, render.Donut(t.rep.Insight.SteadyWin, dw, render.Options{
+				Styles: m.theme.Report,
+				ASCII:  m.theme.ASCII,
+			})...)
+			out = append(out, truncate(m.theme.Muted.Render(
+				"  "+render.Month(int(t.rep.Insight.SteadyMonth))), width))
+		}
+	}
+
 	if len(m.log) > 0 {
 		out = append(out, "", m.theme.Muted.Render("LOG"))
 		for _, l := range m.log {

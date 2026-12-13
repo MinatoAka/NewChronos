@@ -99,15 +99,39 @@ func TestSeasonGraphWithDonut(t *testing.T) {
 	if !braille {
 		t.Errorf("donat harus braille di mode unicode:\n%s", joined)
 	}
-	// Kolom win pindah ke donat, jadi tabel tidak menulisnya lagi.
+	// Kolom win pindah ke gauge, jadi tabel tidak menulisnya lagi.
 	if strings.Contains(joined, "win ") {
-		t.Errorf("kolom win masih ada padahal donat tampil:\n%s", joined)
+		t.Errorf("kolom win masih ada padahal gauge tampil:\n%s", joined)
+	}
+	if !strings.Contains(joined, "⣿") {
+		t.Errorf("gauge winrate harus tampil:\n%s", joined)
 	}
 	// Angka winrate cukup di dalam donat, bukan di bullet.
 	steady := fmt.Sprintf("(%.0f%%)", rep.Insight.SteadyWin)
 	for _, ln := range lines {
 		if strings.Contains(ln, "Paling konsisten") && strings.Contains(ln, steady) {
 			t.Errorf("bullet mengulang winrate %s:\n%s", steady, ln)
+		}
+	}
+}
+
+func TestWinGaugeCapsule(t *testing.T) {
+	got := Options{}.winGauge(82, 6, 3)
+	want := "⣿⣿⡇⣿⣿⡇⡀82%⢀⣿⣿⡇⣿⣿⡇"
+	if got != want {
+		t.Errorf("gauge unicode = %q, mau %q", got, want)
+	}
+	if w := ansi.StringWidth(got); w != 17 {
+		t.Errorf("lebar gauge = %d, mau 17", w)
+	}
+
+	ascii := Options{ASCII: true}.winGauge(82, 6, 3)
+	if ascii != "======82%======" {
+		t.Errorf("gauge ascii = %q", ascii)
+	}
+	for _, r := range ascii {
+		if r > 0x7F {
+			t.Fatalf("gauge ascii memuat non-ASCII: %q", ascii)
 		}
 	}
 }
@@ -125,12 +149,12 @@ func TestSeasonGraphHidden(t *testing.T) {
 			t.Fatalf("HideSeasonGraph masih menggambar braille:\n%s", joined)
 		}
 	}
-	if strings.Contains(joined, "skala ") || strings.Contains(joined, "█") {
+	if strings.Contains(joined, "⣿") || strings.Contains(joined, "⠂") {
 		t.Errorf("grafik seasonality masih tampil:\n%s", joined)
 	}
-	// Tanpa grafik, winrate kembali jadi teks biasa.
-	if !strings.Contains(joined, "win ") {
-		t.Errorf("kolom win harus muncul dalam mode teks:\n%s", joined)
+	// Tanpa grafik, tabel teks rata kolom dengan header dan kolom win.
+	if !strings.Contains(joined, "bln") || !strings.Contains(joined, "win") {
+		t.Errorf("tabel teks dengan kolom win harus muncul:\n%s", joined)
 	}
 	steady := fmt.Sprintf("(%.0f%%)", rep.Insight.SteadyWin)
 	if !strings.Contains(joined, steady) {
