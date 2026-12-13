@@ -1679,7 +1679,13 @@ func (m *Model) sidebarContent(width int) []string {
 	if len(m.log) > 0 {
 		out = append(out, "", m.theme.Muted.Render("LOG"))
 		for _, l := range m.log {
-			out = append(out, truncate(m.theme.Muted.Render("· "+l), width))
+			// Baris log memakai indentasi dan warna isi yang sama
+			// dengan baris CACHE (kv): dua spasi di kiri, bullet
+			// redup, lalu isi teks biasa. Sebelumnya log mulai di
+			// kolom 0 dan seluruhnya redup, sehingga bloknya tampak
+			// tidak sejajar dengan CACHE di atasnya.
+			line := "  " + m.theme.Muted.Render("· ") + m.theme.Text.Render(l)
+			out = append(out, truncate(line, width))
 		}
 	}
 	return out

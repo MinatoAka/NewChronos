@@ -171,6 +171,59 @@ func TestSidebarFooter(t *testing.T) {
 	}
 }
 
+// TestSidebarLogRowsAlignedLikeCache memastikan baris LOG sejajar
+// dengan baris CACHE: indentasi dua spasi yang sama dengan kv(),
+// bukan mulai di kolom 0. Baris panjang tetap dipotong selebar
+// sidebar, bukan meleset.
+func TestSidebarLogRowsAlignedLikeCache(t *testing.T) {
+	m := newTest(100, 30)
+	m.log = []string{
+		"profil IDX",
+		"simbol lama tidak dihapus dari config: file terkunci",
+	}
+	lines := m.sidebarContent(24)
+	stripped := make([]string, len(lines))
+	for i, ln := range lines {
+		stripped[i] = ansi.Strip(ln)
+	}
+	cacheIndent, logIdx := -1, -1
+	for i, ln := range stripped {
+		switch {
+		case strings.HasPrefix(ln, "  sumber"):
+			cacheIndent = len(ln) - len(strings.TrimLeft(ln, " "))
+		case strings.TrimSpace(ln) == "LOG":
+			logIdx = i
+		}
+	}
+	if cacheIndent != 2 {
+		t.Fatalf("indent baris CACHE = %d, mau 2 spasi (kv)", cacheIndent)
+	}
+	if logIdx < 0 {
+		t.Fatalf("blok LOG tidak ditemukan:\n%s", strings.Join(stripped, "\n"))
+	}
+	rows := stripped[logIdx+1:]
+	if len(rows) != len(m.log) {
+		t.Fatalf("baris LOG = %d, mau %d:\n%s", len(rows), len(m.log), strings.Join(rows, " | "))
+	}
+	for i, row := range rows {
+		if indent := len(row) - len(strings.TrimLeft(row, " ")); indent != cacheIndent {
+			t.Errorf("baris LOG %d indent %d spasi, mau sejajar CACHE (%d): %q", i, indent, cacheIndent, row)
+		}
+		if !strings.HasPrefix(strings.TrimLeft(row, " "), "· ") {
+			t.Errorf("baris LOG %d harus diawali bullet: %q", i, row)
+		}
+		if w := ansi.StringWidth(row); w > 24 {
+			t.Errorf("baris LOG %d selebar %d kolom, mau <= 24: %q", i, w, row)
+		}
+	}
+	if !strings.Contains(rows[0], "profil IDX") {
+		t.Errorf("isi log pertama hilang: %q", rows[0])
+	}
+	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "…") {
+		t.Errorf("baris log panjang harus dipotong ellipsis, dapat %q", rows[1])
+	}
+}
+
 // TestStatusHintsUniformAcrossProfiles mengunci bug lama: hint kanan
 // status bar ("? help  ctrl+p cmd  ctrl+x leader") hilang khusus di
 // profil crypto, karena note crypto ("indodax · adjusted no") lebih
