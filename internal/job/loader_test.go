@@ -284,3 +284,100 @@ func TestMultiLoaderRoutesByMarketAndProfile(t *testing.T) {
 		t.Errorf("tab kripto harus profil crypto, dapat %q", rep.Profile)
 	}
 }
+
+// namedSource adalah fakeSource yang juga bisa memberi nama resmi,
+// meniru Yahoo (longName) lewat antarmuka source.Namer.
+type namedSource struct {
+	fakeSource
+	name      string
+	nameErr   error
+	nameCalls int
+}
+
+func (s *namedSource) Name(ctx context.Context, sym market.Symbol) (string, error) {
+	s.nameCalls++
+	return s.name, s.nameErr
+}
+
+func newLoaderForSource(t *testing.T, src source.Source) (*Loader, string) {
+	t.Helper()
+	cfg := config.Default()
+	cfg.CachePath = filepath.Join(t.TempDir(), "cache.json")
+	store, err := cache.Open(cfg.CachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := NewLoader(src, store, cfg)
+	l.Now = func() time.Time { return fixedNow }
+	return l, cfg.CachePath
+}
+
+func idxSym(t *testing.T, raw string) market.Symbol {
+	t.Helper()
+	s, err := market.ParseFor(market.IDX, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// TestLoadStoresOfficialNameInCache memastikan nama resmi dari sumber
+// disimpan di entri cache dan terbawa ke load berikutnya (cache segar
+// dari file) tanpa fetch candle maupun nama ulang.
+func TestLoadStoresOfficialNameInCache(t *testing.T) {
+	src := &namedSource{fakeSource: fakeSource{rows: rows()}, name: "Bank Central Asia Tbk."}
+	l, cachePath := newLoaderForSource(t, src)
+
+	rep, err := l.Load(context.Background(), idxSym(t, "BBCA.JK"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Symbol.Name != "Bank Central Asia Tbk." {
+		t.Fatalf("nama resmi laporan = %q", rep.Symbol.Name)
+	}
+	if src.calls != 1 || src.nameCalls != 1 {
+		t.Fatalf("fetch candle/nama = %d/%d, mau 1/1", src.calls, src.nameCalls)
+	}
+
+	// Buka ulang cache dari file: nama harus ikut, tanpa fetch apa pun.
+	src2 := &namedSource{fakeSource: fakeSource{rows: rows()}, name: "Nama Lain"}
+	cfg := config.Default()
+	cfg.CachePath = cachePath
+	store2, err := cache.Open(cachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l2 := NewLoader(src2, store2, cfg)
+	l2.Now = func() time.Time { return fixedNow }
+	rep, err = l2.Load(context.Background(), idxSym(t, "BBCA.JK"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Symbol.Name != "Bank Central Asia Tbk." {
+		t.Errorf("nama dari cache file = %q", rep.Symbol.Name)
+	}
+	if src2.calls != 0 || src2.nameCalls != 0 {
+		t.Errorf("cache segar tidak boleh fetch ulang: candle=%d nama=%d", src2.calls, src2.nameCalls)
+	}
+}
+
+// TestLoadNameErrorIsNotFatal: nama resmi yang gagal diambil tidak
+// boleh menggagalkan laporan; nama cukup kosong seperti dulu.
+func TestLoadNameErrorIsNotFatal(t *testing.T) {
+	src := &namedSource{
+		fakeSource: fakeSource{rows: rows()},
+		nameErr:    errors.New("yahoo: HTTP 401"),
+	}
+	l, _ := newLoaderForSource(t, src)
+
+	rep, err := l.Load(context.Background(), idxSym(t, "BBCA.JK"), false)
+	if err != nil {
+		t.Fatalf("gagal ambil nama tidak boleh fatal: %v", err)
+	}
+	if rep.Symbol.Name != "" {
+		t.Errorf("nama harus kosong saat sumber nama gagal: %q", rep.Symbol.Name)
+	}
+	if src.calls != 1 {
+		t.Errorf("candle harus tetap terfetch sekali: %d", src.calls)
+	}
+}

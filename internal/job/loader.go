@@ -160,10 +160,26 @@ func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (repor
 		return report.Report{}, fmt.Errorf("gagal ambil data %s: %w", sym.String(), source.ErrNoData)
 	}
 
+	// Nama resmi diperkaya sekali saat fetch baru (Yahoo longName) dan
+	// disimpan di cache supaya ikut terbawa ke load berikutnya.
+	// Kegagalan di sini tidak fatal: nama lama dari cache (kalau ada)
+	// dipertahankan, selain itu tampilan jatuh ke katalog/kode.
+	if sym.Name == "" {
+		if namer, ok := src.(source.Namer); ok {
+			if name, err := namer.Name(ctx, sym); err == nil && strings.TrimSpace(name) != "" {
+				sym.Name = strings.TrimSpace(name)
+			}
+		}
+	}
+	if sym.Name == "" && cached != nil {
+		sym.Name = cached.Name
+	}
+
 	entry := &cache.Entry{
 		Source:    src.ID(),
 		Symbol:    sym.Native,
 		Market:    string(sym.Market),
+		Name:      sym.Name,
 		FetchedAt: now,
 		LastDate:  rows[len(rows)-1].Date,
 		Adjusted:  src.Adjusted(),
@@ -190,6 +206,9 @@ func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (repor
 }
 
 func (l *Loader) fromEntry(sym market.Symbol, prof config.Profile, e *cache.Entry, now time.Time, warn string) report.Report {
+	if sym.Name == "" {
+		sym.Name = e.Name
+	}
 	rows := make([]chronoscalc.Candle, 0, len(e.Candles))
 	for _, c := range e.Candles {
 		rows = append(rows, chronoscalc.Candle{

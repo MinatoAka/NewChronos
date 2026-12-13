@@ -36,6 +36,48 @@ func TestParseForms(t *testing.T) {
 	}
 }
 
+// TestDisplayName memastikan judul panjang laporan memakai nama resmi
+// bila ada, sementara String() (tab/header/config) tetap kode/pair.
+func TestDisplayName(t *testing.T) {
+	bbca, err := ParseFor(IDX, "BBCA.JK")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := bbca.DisplayName(); got != "BBCA" {
+		t.Errorf("tanpa nama resmi DisplayName = %q, mau BBCA", got)
+	}
+	bbca.Name = "Bank Central Asia Tbk."
+	if got, want := bbca.DisplayName(), "Bank Central Asia Tbk. (BBCA)"; got != want {
+		t.Errorf("DisplayName = %q, mau %q", got, want)
+	}
+	if got := bbca.String(); got != "BBCA" {
+		t.Errorf("String() harus tetap kode: %q", got)
+	}
+	if got := bbca.Canonical(); got != "BBCA.JK" {
+		t.Errorf("Canonical() tidak boleh ikut nama: %q", got)
+	}
+
+	// Nama yang sudah memuat kode dalam kurung tidak didobel.
+	gspc, err := ParseFor(US, "^GSPC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gspc.Name = "S&P 500 (^GSPC)"
+	if got := gspc.DisplayName(); got != "S&P 500 (^GSPC)" {
+		t.Errorf("DisplayName indeks = %q", got)
+	}
+
+	// Kripto selalu pasangan, nama diabaikan.
+	btc, err := Parse("BTC/IDR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	btc.Name = "Bitcoin"
+	if got := btc.DisplayName(); got != "BTC/IDR" {
+		t.Errorf("DisplayName kripto = %q, mau BTC/IDR", got)
+	}
+}
+
 func TestParseForIdx(t *testing.T) {
 	cases := []struct {
 		in     string

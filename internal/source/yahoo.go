@@ -15,6 +15,8 @@ import (
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
 	"github.com/MinatoAka/myhttp/browser"
+
+	"github.com/MinatoAka/NewChronos/internal/market"
 )
 
 // DefaultYahooURL adalah endpoint chart publik Yahoo Finance. Dipakai untuk
@@ -48,6 +50,8 @@ type yahooResponse struct {
 		Result []struct {
 			Meta struct {
 				Symbol    string `json:"symbol"`
+				LongName  string `json:"longName"`
+				ShortName string `json:"shortName"`
 				Gmtoffset int64  `json:"gmtoffset"`
 			} `json:"meta"`
 			Timestamp  []int64 `json:"timestamp"`
@@ -100,6 +104,122 @@ func (s *Yahoo) endpoints() []string {
 		return []string{s.BaseURL}
 	}
 	return []string{DefaultYahooURL, alternateYahooURL}
+}
+
+// yahooQuoteResponse adalah bentuk respons endpoint quote Yahoo yang
+// hanya dipakai untuk mengambil nama resmi satu simbol.
+type yahooQuoteResponse struct {
+	QuoteResponse struct {
+		Result []struct {
+			Symbol    string `json:"symbol"`
+			LongName  string `json:"longName"`
+			ShortName string `json:"shortName"`
+		} `json:"result"`
+		Error *struct {
+			Code        string `json:"code"`
+			Description string `json:"description"`
+		} `json:"error"`
+	} `json:"quoteResponse"`
+}
+
+// Name mengambil nama resmi satu simbol dari Yahoo (longName, fallback
+// shortName). Ini jalur oportunistik: pertama endpoint quote, lalu
+// meta chart sebagai cadangan. Semua host dicoba bergantian seperti
+// Candles; kegagalan total mengembalikan error dan pemanggil cukup
+// mengabaikannya — laporan tetap bisa dibuat tanpa nama resmi.
+func (s *Yahoo) Name(ctx context.Context, sym market.Symbol) (string, error) {
+	var lastErr error
+	for _, base := range s.endpoints() {
+		name, err := s.fetchQuoteName(ctx, base, sym)
+		if err == nil && name != "" {
+			return name, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+	}
+	for _, base := range s.endpoints() {
+		name, err := s.fetchChartMetaName(ctx, base, sym)
+		if err == nil && name != "" {
+			return name, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+	}
+	if lastErr != nil {
+		return "", fmt.Errorf("yahoo: nama %s: %w", sym.Native, lastErr)
+	}
+	return "", fmt.Errorf("yahoo: nama %s tidak ditemukan", sym.Native)
+}
+
+func (s *Yahoo) fetchQuoteName(ctx context.Context, base string, sym market.Symbol) (string, error) {
+	q := url.Values{}
+	q.Set("symbols", sym.Native)
+	body, err := s.get(ctx, quoteEndpoint(base)+"?"+q.Encode())
+	if err != nil {
+		return "", err
+	}
+	var resp yahooQuoteResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return "", fmt.Errorf("yahoo: parse JSON nama: %w", err)
+	}
+	if e := resp.QuoteResponse.Error; e != nil {
+		return "", fmt.Errorf("yahoo: nama %s: %s (%s)", sym.Native, e.Description, e.Code)
+	}
+	for _, r := range resp.QuoteResponse.Result {
+		if r.Symbol != "" && !strings.EqualFold(r.Symbol, sym.Native) {
+			continue
+		}
+		if name := firstNonEmpty(r.LongName, r.ShortName); name != "" {
+			return name, nil
+		}
+	}
+	return "", nil
+}
+
+func (s *Yahoo) fetchChartMetaName(ctx context.Context, base string, sym market.Symbol) (string, error) {
+	now := time.Now()
+	q := url.Values{}
+	q.Set("interval", "1d")
+	q.Set("period1", strconv.FormatInt(now.Add(-10*24*time.Hour).Unix(), 10))
+	q.Set("period2", strconv.FormatInt(now.Unix(), 10))
+	q.Set("includeAdjustedClose", "false")
+	target := strings.TrimSuffix(base, "/") + "/" + url.PathEscape(sym.Native) + "?" + q.Encode()
+	body, err := s.get(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	var resp yahooResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return "", fmt.Errorf("yahoo: parse JSON nama: %w", err)
+	}
+	if e := resp.Chart.Error; e != nil {
+		return "", fmt.Errorf("yahoo: nama %s: %s (%s)", sym.Native, e.Description, e.Code)
+	}
+	if len(resp.Chart.Result) == 0 {
+		return "", nil
+	}
+	meta := resp.Chart.Result[0].Meta
+	return firstNonEmpty(meta.LongName, meta.ShortName), nil
+}
+
+// quoteEndpoint menurunkan endpoint quote dari base chart. Base kustom
+// (mis. server tes tanpa path /v8/...) mendapat path quote di bawahnya.
+func quoteEndpoint(chartBase string) string {
+	if strings.Contains(chartBase, "/v8/finance/chart") {
+		return strings.Replace(chartBase, "/v8/finance/chart", "/v7/finance/quote", 1)
+	}
+	return strings.TrimSuffix(chartBase, "/") + "/v7/finance/quote"
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }
 
 func (s *Yahoo) fetch(ctx context.Context, base string, req Request) ([]chronoscalc.Candle, error) {

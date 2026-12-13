@@ -55,6 +55,28 @@ func TestLinesHideDupMeta(t *testing.T) {
 	}
 }
 
+// TestLinesTitleUsesOfficialName memastikan judul pertama laporan
+// memakai nama resmi dari sumber bila tersedia; override Title
+// (jalur katalog TUI) tetap menang bila diberikan.
+func TestLinesTitleUsesOfficialName(t *testing.T) {
+	sym, err := market.ParseFor(market.IDX, "BBCA.JK")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := report.Dummy(sym, fixed)
+	if got := Lines(rep, Options{Width: 100})[0]; got != "BBCA" {
+		t.Fatalf("tanpa nama resmi judul = %q, mau BBCA", got)
+	}
+
+	rep.Symbol.Name = "Bank Central Asia Tbk."
+	if got, want := Lines(rep, Options{Width: 100})[0], "Bank Central Asia Tbk. (BBCA)"; got != want {
+		t.Errorf("judul dengan nama resmi = %q, mau %q", got, want)
+	}
+	if got, want := Lines(rep, Options{Width: 100, Title: "Bank BCA (BBCA)"})[0], "Bank BCA (BBCA)"; got != want {
+		t.Errorf("override Title harus menang: %q, mau %q", got, want)
+	}
+}
+
 func TestASCIIOutputIsPureASCII(t *testing.T) {
 	rep := dummy(t)
 	for _, w := range []int{40, 80, 120} {

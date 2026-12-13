@@ -92,7 +92,10 @@ func Lines(r report.Report, o Options) []string {
 	w := o.width()
 	var out []string
 
-	title := r.Symbol.String()
+	// Default judul laporan memakai nama resmi bila sumber
+	// menyediakannya (DisplayName); TUI bisa menimpanya dengan nama
+	// katalog untuk simbol yang belum punya nama resmi.
+	title := r.Symbol.DisplayName()
 	if o.Title != "" {
 		title = o.Title
 	}

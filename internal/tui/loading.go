@@ -85,6 +85,11 @@ func (m *Model) applyLoaded(msg loadedMsg) {
 		t.err = nil
 		t.rep = msg.rep
 		t.ready = true
+		// Nama resmi dari laporan ikut ke simbol tab supaya judul
+		// laporan memakai nama sumber, bukan hanya katalog.
+		if msg.rep.Symbol.Name != "" {
+			t.sym.Name = msg.rep.Symbol.Name
+		}
 		if i == m.active {
 			m.scrollTo(0)
 		}

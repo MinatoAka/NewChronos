@@ -30,9 +30,7 @@
       "symbols": [
         "BBCA.JK",
         "BBRI.JK",
-        "TLKM.JK",
-        "ASII.JK",
-        "ITMG.JK"
+        "TLKM.JK"
       ],
       "sma": [
         20,
@@ -52,9 +50,7 @@
       "symbols": [
         "^GSPC",
         "^DJI",
-        "^JKSE",
-        "AAPL",
-        "BTC-USD"
+        "^JKSE"
       ],
       "sma": [
         20,

@@ -33,6 +33,12 @@ type Symbol struct {
 	Code   string `json:"code"`   // "BTC", "BBCA", "AAPL"
 	Quote  string `json:"quote"`  // mata uang harga: "IDR"/"USDT" kripto, "IDR" saham IDX, "USD" saham US
 	Native string `json:"native"` // "BTCIDR", "BBCA:JKT", "AAPL"
+	// Name adalah nama resmi dari sumber data (mis. longName Yahoo:
+	// "Bank Central Asia Tbk.", "Apple Inc."). Kosong untuk kripto,
+	// input manual, dan cache lama — tampilan lalu jatuh ke katalog/
+	// kode seperti sebelumnya. Tidak pernah ikut Canonical(), jadi
+	// config.json tetap hanya menyimpan ticker.
+	Name string `json:"name,omitempty"`
 }
 
 // String mengembalikan label ringkas yang dipakai di tab dan laporan.
@@ -53,6 +59,22 @@ func (s Symbol) String() string {
 	default:
 		return s.Native
 	}
+}
+
+// DisplayName mengembalikan judul panjang untuk di dalam laporan:
+// nama resmi lebih dulu, ticker menyusul dalam tanda kurung —
+// misalnya "Bank Central Asia Tbk. (BBCA)" atau "S&P 500 (^GSPC)".
+// Tanpa nama resmi (atau untuk kripto) hasilnya sama dengan String().
+func (s Symbol) DisplayName() string {
+	if s.Market == Crypto || strings.TrimSpace(s.Name) == "" {
+		return s.String()
+	}
+	name := strings.TrimSpace(s.Name)
+	code := s.String()
+	if strings.EqualFold(name, code) || strings.Contains(name, "("+code+")") {
+		return name
+	}
+	return name + " (" + code + ")"
 }
 
 // Canonical mengembalikan bentuk yang disimpan di config.json. Kripto memakai

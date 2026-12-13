@@ -23,3 +23,11 @@ type Source interface {
 	Adjusted() bool
 	Candles(ctx context.Context, req Request) ([]chronoscalc.Candle, error)
 }
+
+// Namer adalah antarmuka opsional sumber yang bisa memberi nama resmi
+// satu simbol (Yahoo: longName). Loader memakainya secara oportunistik
+// saat fetch baru: gagal atau kosong bukan error — nama lalu kosong
+// dan tampilan jatuh ke katalog/kode seperti sebelumnya.
+type Namer interface {
+	Name(ctx context.Context, sym market.Symbol) (string, error)
+}

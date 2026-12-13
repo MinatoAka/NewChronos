@@ -214,15 +214,18 @@ func suggestionName(mkt market.Market, ticker string) string {
 	return ""
 }
 
-// reportTitle adalah judul satu simbol di dalam laporan. Untuk saham
-// (IDX/US) nama lengkap katalognya ditampilkan lebih dulu, ticker
-// menyusul dalam tanda kurung — misalnya "Bank BCA (BBCA)" — supaya
+// reportTitle adalah judul satu simbol di dalam laporan. Nama resmi
+// dari sumber data (sym.Name, mis. longName Yahoo) selalu menang;
+// setelah itu baru nama katalog — misalnya "Bank BCA (BBCA)" — supaya
 // isi laporan tidak cuma berisi kode. Header atas tetap symbol saja
 // supaya ringkas. Kripto tetap pasangan apa adanya (BTC/IDR), dan
-// saham di luar katalog jatuh ke kode saja.
+// saham di luar katalog tanpa nama resmi jatuh ke kode saja.
 func reportTitle(sym market.Symbol) string {
 	if sym.Market == market.Crypto {
 		return sym.String()
+	}
+	if strings.TrimSpace(sym.Name) != "" {
+		return sym.DisplayName()
 	}
 	code := sym.String()
 	for _, tick := range []string{sym.Canonical(), sym.Native, sym.Code} {

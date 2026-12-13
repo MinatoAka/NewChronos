@@ -242,3 +242,88 @@ func TestYahooUniversalNative(t *testing.T) {
 		}
 	}
 }
+
+// TestYahooNameFromQuote memastikan nama resmi diambil dari endpoint
+// quote Yahoo (longName), dengan shortName sebagai fallback.
+func TestYahooNameFromQuote(t *testing.T) {
+	cases := map[string]struct {
+		result string
+		want   string
+	}{
+		"longName": {
+			`[{"symbol":"BBCA.JK","longName":"Bank Central Asia Tbk.","shortName":"Bank Central Asia"}]`,
+			"Bank Central Asia Tbk.",
+		},
+		"shortName": {
+			`[{"symbol":"BBCA.JK","longName":"","shortName":"Bank Central Asia"}]`,
+			"Bank Central Asia",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var gotSymbols string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.Contains(r.URL.Path, "/v7/finance/quote") {
+					t.Errorf("path nama = %q, mau endpoint quote", r.URL.Path)
+					http.NotFound(w, r)
+					return
+				}
+				gotSymbols = r.URL.Query().Get("symbols")
+				w.Write([]byte(`{"quoteResponse":{"result":` + tc.result + `,"error":null}}`))
+			}))
+			defer srv.Close()
+
+			s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
+			got, err := s.Name(context.Background(), idx(t, "BBCA.JK"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("Name = %q, mau %q", got, tc.want)
+			}
+			if gotSymbols != "BBCA.JK" {
+				t.Errorf("query symbols = %q", gotSymbols)
+			}
+		})
+	}
+}
+
+// TestYahooNameFallsBackToChartMeta: kalau endpoint quote menolak
+// (mis. 401 tanpa crumb), meta chart dipakai sebagai cadangan.
+func TestYahooNameFallsBackToChartMeta(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/v7/finance/quote") {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.Write([]byte(`{"chart":{"result":[{"meta":{"symbol":"BBCA.JK","longName":"Bank Central Asia Tbk.","shortName":"Bank Central Asia","gmtoffset":25200},"timestamp":[],"indicators":{"quote":[],"adjclose":[]}}],"error":null}}`))
+	}))
+	defer srv.Close()
+
+	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
+	got, err := s.Name(context.Background(), idx(t, "BBCA.JK"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "Bank Central Asia Tbk." {
+		t.Errorf("Name dari meta chart = %q", got)
+	}
+}
+
+// TestYahooNameIgnoresOtherSymbol: hasil quote untuk ticker lain
+// tidak boleh dipakai sebagai nama simbol yang diminta.
+func TestYahooNameIgnoresOtherSymbol(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/v7/finance/quote") {
+			w.Write([]byte(`{"quoteResponse":{"result":[{"symbol":"BBRI.JK","longName":"Bank Rakyat Indonesia"}],"error":null}}`))
+			return
+		}
+		w.Write([]byte(`{"chart":{"result":[{"meta":{"symbol":"BBRI.JK","gmtoffset":25200},"timestamp":[],"indicators":{"quote":[],"adjclose":[]}}],"error":null}}`))
+	}))
+	defer srv.Close()
+
+	s := &Yahoo{Browser: newYahooBrowser(0), BaseURL: srv.URL}
+	if _, err := s.Name(context.Background(), idx(t, "BBCA.JK")); err == nil {
+		t.Fatal("nama ticker lain harus ditolak")
+	}
+}

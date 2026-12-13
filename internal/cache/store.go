@@ -73,9 +73,12 @@ func decodeFloat(raw json.RawMessage) (float64, error) {
 
 // Entry adalah satu simbol pada satu resolusi.
 type Entry struct {
-	Source    string    `json:"source"`
-	Symbol    string    `json:"symbol"`
-	Market    string    `json:"market"`
+	Source string `json:"source"`
+	Symbol string `json:"symbol"`
+	Market string `json:"market"`
+	// Name adalah nama resmi simbol dari sumber (khusus saham);
+	// entri cache lama tidak punya field ini dan tetap terbaca.
+	Name      string    `json:"name,omitempty"`
 	FetchedAt time.Time `json:"fetched_at"`
 	LastDate  string    `json:"last_date"`
 	Adjusted  bool      `json:"adjusted"`

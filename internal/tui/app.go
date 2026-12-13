@@ -778,6 +778,14 @@ func (m *Model) updateDaysPrompt(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// persistEnabled melaporkan apakah model boleh menulis config.json.
+// Semua jalur tulis (simbol per profil, chart days, tema) wajib lewat
+// gerbang ini supaya NoPersist benar-benar tidak menyentuh file apa
+// pun — itu yang menjaga tes dan pemanggil langsung tetap hermetic.
+func (m *Model) persistEnabled() bool {
+	return m.configPath != "" && !m.noPersist
+}
+
 func (m *Model) updateThemePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+p":
@@ -792,7 +800,7 @@ func (m *Model) updateThemePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.theme = m.previewTheme(it.Name)
 		m.addLog("tema: " + it.Label)
-		if m.configPath != "" {
+		if m.persistEnabled() {
 			cfg := &config.Config{Theme: it.Name}
 			if err := cfg.Save(m.configPath); err != nil {
 				m.addLog("tema tidak disimpan: " + err.Error())
@@ -903,7 +911,7 @@ func (m *Model) setChartDays(n int) tea.Cmd {
 			}
 		}
 	}
-	if m.configPath != "" {
+	if m.persistEnabled() {
 		if err := config.SetChartDays(m.configPath, m.chartDaysProfileName(), n); err != nil {
 			m.addLog("chart days tidak disimpan: " + err.Error())
 		}
@@ -938,18 +946,15 @@ func (m *Model) openSymbolBare(sym market.Symbol, bare bool) tea.Cmd {
 	m.focus = focusReport
 	m.addLog("buka " + sym.String())
 	m.syncProfileSymbols(sym.Market)
-	if m.configPath != "" {
-		switch {
-		case m.noPersist:
-			m.addLog("simbol tidak disimpan: NoPersist aktif")
-		default:
-			// Simpan ke daftar profilnya sendiri, profil mana pun itu:
-			// Crypto ke profiles.crypto, IDX ke profiles.stock, US ke
-			// profiles.us di config.json.
-			if err := config.MergeSymbolsFor(m.configPath, sym.Market, m.tabSymbolsFor(sym.Market)); err != nil {
-				m.addLog("simbol tidak disimpan: " + err.Error())
-			}
+	if m.persistEnabled() {
+		// Simpan ke daftar profilnya sendiri, profil mana pun itu:
+		// Crypto ke profiles.crypto, IDX ke profiles.stock, US ke
+		// profiles.us di config.json.
+		if err := config.MergeSymbolsFor(m.configPath, sym.Market, m.tabSymbolsFor(sym.Market)); err != nil {
+			m.addLog("simbol tidak disimpan: " + err.Error())
 		}
+	} else if m.configPath != "" {
+		m.addLog("simbol tidak disimpan: NoPersist aktif")
 	}
 
 	flash := "tab " + sym.String() + " (dummy)"
@@ -994,7 +999,7 @@ func (m *Model) closeTab() tea.Cmd {
 	}
 	m.addLog("tutup " + name)
 	m.syncProfileSymbols(closed.Market)
-	if m.configPath != "" && !m.noPersist {
+	if m.persistEnabled() {
 		if err := config.RemoveSymbolFor(m.configPath, closed.Market, closed.Canonical()); err != nil {
 			m.addLog("simbol tidak dihapus dari config: " + err.Error())
 		}
@@ -1019,7 +1024,7 @@ func (m *Model) moveActiveTabToOppositeProfile() tea.Cmd {
 	}
 	m.tabs = append(m.tabs[:m.active], m.tabs[m.active+1:]...)
 	m.syncProfileSymbols(old.Market)
-	if m.configPath != "" && !m.noPersist {
+	if m.persistEnabled() {
 		if err := config.RemoveSymbolFor(m.configPath, old.Market, old.Canonical()); err != nil {
 			m.addLog("simbol lama tidak dihapus dari config: " + err.Error())
 		}

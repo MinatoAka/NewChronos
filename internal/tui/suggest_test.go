@@ -206,6 +206,25 @@ func TestReportTitleFullName(t *testing.T) {
 	if len(lines) == 0 || !strings.Contains(lines[0], "Bank BCA (BBCA)") {
 		t.Errorf("baris judul pertama laporan harus nama lengkap, dapat %q", lines)
 	}
+
+	// Nama resmi dari sumber (longName Yahoo) mengalahkan katalog,
+	// dan ikut tersinkron ke simbol tab setelah load selesai.
+	rep := report.Dummy(tab.sym, fixed)
+	rep.Symbol.Name = "Bank Central Asia Tbk."
+	m.applyLoaded(loadedMsg{seq: tab.seq, sym: tab.sym.String(), rep: rep})
+	if got := m.activeTab().sym.Name; got != "Bank Central Asia Tbk." {
+		t.Fatalf("applyLoaded harus menyinkronkan nama resmi ke tab: %q", got)
+	}
+	if got, want := reportTitle(m.activeTab().sym), "Bank Central Asia Tbk. (BBCA)"; got != want {
+		t.Errorf("reportTitle dengan nama resmi = %q, mau %q", got, want)
+	}
+	if lines := m.reportLines(); len(lines) == 0 || lines[0] != "Bank Central Asia Tbk. (BBCA)" {
+		t.Errorf("judul laporan harus nama resmi sumber, dapat %q", lines)
+	}
+	// Header atas tetap symbol walau nama resmi sudah ada.
+	if head := m.headerView(100); strings.Contains(head, "Bank Central") || !strings.Contains(head, "[BBCA]") {
+		t.Errorf("header harus tetap symbol saja:\n%s", head)
+	}
 }
 
 func TestPromptViewStillExactHeight(t *testing.T) {
