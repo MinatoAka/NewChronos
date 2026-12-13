@@ -46,6 +46,7 @@ func paletteItems(keys keymap.Map) []paletteItem {
 		{"export_csv", "Ekspor CSV", ""},
 		{"chartdays", "Chart days…", ""},
 		{"theme", "Ganti tema", ""},
+		{"saweria", "Traktir kopi (Saweria)", ""},
 		{"help", "Bantuan", keys.Primary("help")},
 		{"quit", "Keluar", keys.Primary("quit")},
 	}

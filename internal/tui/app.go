@@ -464,6 +464,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.flashErr = false
 		}
 		return m, nil
+	case browserOpenMsg:
+		if msg.err != nil {
+			return m, m.setFlash("gagal membuka browser: "+msg.err.Error(), true)
+		}
+		return m, m.setFlash("membuka Saweria di browser", false)
 	case loadedMsg:
 		m.applyLoaded(msg)
 		if t := m.tabBySeq(msg.seq); t != nil && m.isStale(t) {
@@ -878,6 +883,8 @@ func (m *Model) runCommand(id string) tea.Cmd {
 		return m.daysPrompt.show()
 	case "theme":
 		return m.themePick.show(m.theme)
+	case "saweria":
+		return openSaweriaCmd()
 	case "help":
 		m.help = true
 	}
@@ -1708,6 +1715,7 @@ func (m *Model) helpView(areaW, areaH int) string {
 		{"Tampilan", [][2]string{
 			{"ctrl+p → tema", "pilih tema (preview langsung)"},
 			{"ctrl+p → chart days", "jumlah candle grafik (10–365)"},
+			{"ctrl+p → traktir kopi", "buka Saweria di browser"},
 			{"--theme NAMA", "tema awal; lihat --list-themes"},
 			{"--plain / --json", "mode non-TUI"},
 			{"--no-color", "monokrom"},

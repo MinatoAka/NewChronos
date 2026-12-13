@@ -50,6 +50,8 @@ go build -o chronos ./cmd/newchronos
 - **Sidebar lengkap** — sparkline tren dan sysinfo mini (OS, RAM, CPU, uptime).
 - **10 tema dan keybind kustom** melalui command palette dan `config.json`.
 - **Output fleksibel** — TUI, plain text, JSON, CSV, dan mode ASCII.
+- **Traktir kopi** — dukung pengembang lewat Saweria dari command palette
+  (`ctrl+p` → Traktir kopi), langsung dibuka di browser.
 - **Cache lokal tanpa database**, dengan fallback stale bila sumber gagal.
 
 NewChronos bukan screener, backtester, atau pemberi sinyal beli/jual —
