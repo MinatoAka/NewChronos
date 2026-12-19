@@ -13,7 +13,7 @@ Pengguna umumnya menjalankan aplikasi langsung dari clone branch
 | Versi | Dukungan keamanan |
 |---|---|
 | Branch `main` (commit terbaru) | ✅ Ya — jalur utama perbaikan |
-| Tag rilis stable terbaru (`v0.2.11` / `stable`) | ✅ Ya — untuk masalah kritis |
+| Tag rilis stable terbaru (`v0.2.12` / `stable`) | ✅ Ya — untuk masalah kritis |
 | Tag rilis lama | ❌ Tidak — silakan perbarui ke `main` terbaru |
 
 ## Melaporkan kerentanan
