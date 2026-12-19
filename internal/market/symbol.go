@@ -21,10 +21,12 @@ const (
 )
 
 // Quote yang didukung untuk kripto. Indodax punya pair IDR dan USDT; USDC/USD
-// tidak punya data candle, jadi sengaja ditolak.
+// tidak punya data candle, jadi sengaja ditolak. QuoteUSD adalah quote
+// saham/ticker Yahoo universal (pasar US), bukan quote kripto.
 const (
 	QuoteIDR  = "IDR"
 	QuoteUSDT = "USDT"
+	QuoteUSD  = "USD"
 )
 
 // Symbol adalah satu instrumen yang bisa dipetakan.
@@ -277,7 +279,7 @@ func usSymbol(code string) (Symbol, error) {
 	if !validYahooCode(code) {
 		return Symbol{}, errors.New("simbol Yahoo tidak valid")
 	}
-	return Symbol{Market: US, Code: code, Quote: "USD", Native: code}, nil
+	return Symbol{Market: US, Code: code, Quote: QuoteUSD, Native: code}, nil
 }
 
 func validYahooCode(s string) bool {

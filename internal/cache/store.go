@@ -5,10 +5,12 @@
 package cache
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,27 +32,42 @@ type Candle struct {
 	Volume float64
 }
 
-// MarshalJSON menulis array 6 elemen.
+// MarshalJSON menulis array 6 elemen. Ditulis manual dengan strconv
+// supaya tidak ada boxing [6]any per candle: cache berisi ribuan
+// candle dan Put menulis ulang seluruh file setiap kali.
 func (c Candle) MarshalJSON() ([]byte, error) {
-	return json.Marshal([6]any{c.Date, c.Open, c.High, c.Low, c.Close, c.Volume})
+	b := make([]byte, 0, 64)
+	b = append(b, '[')
+	b = appendJSONString(b, c.Date)
+	for _, v := range [5]float64{c.Open, c.High, c.Low, c.Close, c.Volume} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Errorf("json: nilai candle tidak terhingga: %v", v)
+		}
+		b = append(b, ',')
+		b = appendJSONFloat(b, v)
+	}
+	return append(b, ']'), nil
 }
 
 // UnmarshalJSON menerima array 6 elemen; angka boleh berupa string (sebagian
-// sumber mengirim volume sebagai string).
+// sumber mengirim volume sebagai string). Parse manual tanpa refleksi:
+// Open membaca cache ribuan candle setiap startup.
 func (c *Candle) UnmarshalJSON(b []byte) error {
-	var arr []json.RawMessage
-	if err := json.Unmarshal(b, &arr); err != nil {
+	elems, err := splitJSONArray(b)
+	if err != nil {
 		return err
 	}
-	if len(arr) != 6 {
-		return fmt.Errorf("candle harus 6 elemen, dapat %d", len(arr))
+	if len(elems) != 6 {
+		return fmt.Errorf("candle harus 6 elemen, dapat %d", len(elems))
 	}
-	if err := json.Unmarshal(arr[0], &c.Date); err != nil {
+	date, err := decodeJSONString(elems[0])
+	if err != nil {
 		return fmt.Errorf("tanggal: %w", err)
 	}
-	dst := []*float64{&c.Open, &c.High, &c.Low, &c.Close, &c.Volume}
+	c.Date = date
+	dst := [5]*float64{&c.Open, &c.High, &c.Low, &c.Close, &c.Volume}
 	for i, p := range dst {
-		v, err := decodeFloat(arr[i+1])
+		v, err := decodeJSONFloat(elems[i+1])
 		if err != nil {
 			return fmt.Errorf("elemen %d: %w", i+1, err)
 		}
@@ -59,16 +76,130 @@ func (c *Candle) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-func decodeFloat(raw json.RawMessage) (float64, error) {
-	var f float64
-	if err := json.Unmarshal(raw, &f); err == nil {
-		return f, nil
+func appendJSONString(b []byte, s string) []byte {
+	needsEscape := false
+	for i := 0; i < len(s); i++ {
+		if s[i] == '"' || s[i] == '\\' || s[i] < 0x20 {
+			needsEscape = true
+			break
+		}
 	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil {
+	if needsEscape {
+		q, _ := json.Marshal(s)
+		return append(b, q...)
+	}
+	b = append(b, '"')
+	b = append(b, s...)
+	return append(b, '"')
+}
+
+// appendJSONFloat meniru pilihan format encoding/json ('f' pada rentang
+// wajar, 'e' di luar itu) supaya angka cache tetap terbaca manusia.
+func appendJSONFloat(b []byte, f float64) []byte {
+	abs := math.Abs(f)
+	if abs != 0 && (abs < 1e-6 || abs >= 1e21) {
+		return strconv.AppendFloat(b, f, 'e', -1, 64)
+	}
+	return strconv.AppendFloat(b, f, 'f', -1, 64)
+}
+
+// splitJSONArray memecah badan array JSON menjadi elemen mentah
+// (sub-slice dari b): string dilewati termasuk escape-nya, elemen lain
+// berhenti di koma atau kurung tutup. Cukup untuk array candle berisi
+// 6 skalar dan jauh lebih murah daripada Unmarshal per elemen.
+func splitJSONArray(b []byte) ([][]byte, error) {
+	i := 0
+	skipWS := func() {
+		for i < len(b) && (b[i] == ' ' || b[i] == '\t' || b[i] == '\n' || b[i] == '\r') {
+			i++
+		}
+	}
+	skipWS()
+	if i >= len(b) || b[i] != '[' {
+		return nil, errors.New("candle harus berupa array")
+	}
+	i++
+	var elems [][]byte
+	skipWS()
+	if i < len(b) && b[i] == ']' {
+		return elems, nil
+	}
+	for {
+		skipWS()
+		if i >= len(b) {
+			return nil, errors.New("array candle tidak lengkap")
+		}
+		start := i
+		if b[i] == '"' {
+			i++
+			for i < len(b) {
+				if b[i] == '\\' {
+					i += 2
+					continue
+				}
+				if b[i] == '"' {
+					i++
+					break
+				}
+				i++
+			}
+		} else {
+			for i < len(b) && b[i] != ',' && b[i] != ']' {
+				i++
+			}
+		}
+		elems = append(elems, bytes.TrimSpace(b[start:i]))
+		skipWS()
+		if i >= len(b) {
+			return nil, errors.New("array candle tidak lengkap")
+		}
+		if b[i] == ',' {
+			i++
+			continue
+		}
+		if b[i] == ']' {
+			break
+		}
+		return nil, fmt.Errorf("karakter tak terduga %q pada array candle", b[i])
+	}
+	return elems, nil
+}
+
+func decodeJSONString(raw []byte) (string, error) {
+	raw = bytes.TrimSpace(raw)
+	if string(raw) == "null" {
+		return "", nil
+	}
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return "", fmt.Errorf("bukan string: %s", string(raw))
+	}
+	if bytes.IndexByte(raw, '\\') >= 0 {
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return "", err
+		}
+		return s, nil
+	}
+	return string(raw[1 : len(raw)-1]), nil
+}
+
+func decodeJSONFloat(raw []byte) (float64, error) {
+	raw = bytes.TrimSpace(raw)
+	if string(raw) == "null" {
+		return 0, nil
+	}
+	if len(raw) > 0 && raw[0] == '"' {
+		s, err := decodeJSONString(raw)
+		if err != nil {
+			return 0, errors.New("bukan angka")
+		}
+		return strconv.ParseFloat(s, 64)
+	}
+	v, err := strconv.ParseFloat(string(raw), 64)
+	if err != nil {
 		return 0, errors.New("bukan angka")
 	}
-	return strconv.ParseFloat(s, 64)
+	return v, nil
 }
 
 // Entry adalah satu simbol pada satu resolusi.
@@ -91,6 +222,12 @@ type diskFile struct {
 	Refs    map[string]json.RawMessage `json:"refs,omitempty"`
 }
 
+// saveDelay adalah jeda debounce PutPrunedDeferred: banyak load paralel
+// (mis. semua tab TUI saat startup) digabung menjadi satu kali tulis.
+// Cache bersifat disposable, jadi jeda ini aman; Flush memaksa simpan
+// saat sesi berakhir.
+const saveDelay = 500 * time.Millisecond
+
 // Store adalah cache dalam memori yang dicerminkan ke satu file JSON.
 // Semua metode aman dipakai dari beberapa goroutine.
 type Store struct {
@@ -99,6 +236,8 @@ type Store struct {
 	entries  map[string]*Entry
 	refs     map[string]json.RawMessage
 	warnings []string
+	dirty    bool
+	timer    *time.Timer
 }
 
 // Open membaca cache. File yang tidak ada dianggap kosong; file rusak
@@ -166,7 +305,61 @@ func (s *Store) Put(key string, e *Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.entries[key] = e
-	return s.saveLocked()
+	s.stopTimerLocked()
+	if err := s.saveLocked(); err != nil {
+		s.dirty = true
+		return err
+	}
+	s.dirty = false
+	return nil
+}
+
+// PutPruned membuang entri kedaluwarsa lalu menyimpan entri baru dengan
+// SATU kali tulis file — jalur loader sebelumnya memanggil Prune lalu
+// Put, dan file bisa tertulis dua kali hanya untuk satu fetch.
+func (s *Store) PutPruned(key string, e *Entry, maxAge time.Duration, now time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.pruneLocked(maxAge, now)
+	s.entries[key] = e
+	s.stopTimerLocked()
+	if err := s.saveLocked(); err != nil {
+		s.dirty = true
+		return n, err
+	}
+	s.dirty = false
+	return n, nil
+}
+
+// PutPrunedDeferred sama seperti PutPruned tetapi penulisan file
+// ditunda (debounce saveDelay) dan digabung dengan perubahan
+// berikutnya. Dipakai sesi TUI yang memuat banyak tab paralel.
+// Perubahan hanya di memori sampai timer atau Flush menulisnya;
+// entri yang baru saja di-prune di memori ikut hilang dari disk
+// hanya setelah simpan berhasil.
+func (s *Store) PutPrunedDeferred(key string, e *Entry, maxAge time.Duration, now time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.pruneLocked(maxAge, now)
+	s.entries[key] = e
+	s.scheduleSaveLocked()
+	return n, nil
+}
+
+// Flush menulis perubahan tertunda (dari PutPrunedDeferred) sekarang.
+// Aman dipanggil beberapa kali dan saat tidak ada perubahan.
+func (s *Store) Flush() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopTimerLocked()
+	if !s.dirty {
+		return nil
+	}
+	if err := s.saveLocked(); err != nil {
+		return err
+	}
+	s.dirty = false
+	return nil
 }
 
 // Prune membuang entri yang lebih tua dari maxAge dan menulis file bila ada
@@ -174,6 +367,20 @@ func (s *Store) Put(key string, e *Entry) error {
 func (s *Store) Prune(maxAge time.Duration, now time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	n := s.pruneLocked(maxAge, now)
+	if n == 0 {
+		return 0, nil
+	}
+	s.stopTimerLocked()
+	if err := s.saveLocked(); err != nil {
+		s.dirty = true
+		return n, err
+	}
+	s.dirty = false
+	return n, nil
+}
+
+func (s *Store) pruneLocked(maxAge time.Duration, now time.Time) int {
 	n := 0
 	for k, e := range s.entries {
 		if e == nil || now.Sub(e.FetchedAt) > maxAge {
@@ -181,15 +388,41 @@ func (s *Store) Prune(maxAge time.Duration, now time.Time) (int, error) {
 			n++
 		}
 	}
-	if n == 0 {
-		return 0, nil
+	return n
+}
+
+func (s *Store) stopTimerLocked() {
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
 	}
-	return n, s.saveLocked()
+}
+
+func (s *Store) scheduleSaveLocked() {
+	s.dirty = true
+	s.stopTimerLocked()
+	s.timer = time.AfterFunc(saveDelay, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.timer = nil
+		if !s.dirty {
+			return
+		}
+		if err := s.saveLocked(); err != nil {
+			// dirty tetap true agar Flush berikutnya mencoba lagi.
+			s.warnings = append(s.warnings, fmt.Sprintf("simpan cache %s gagal: %v", s.path, err))
+			return
+		}
+		s.dirty = false
+	})
 }
 
 func (s *Store) saveLocked() error {
 	f := diskFile{Version: Version, Entries: s.entries, Refs: s.refs}
-	b, err := json.MarshalIndent(f, "", "  ")
+	// Tanpa indent: file cache dibaca mesin setiap startup, dan
+	// indentasi ribuan candle hanya membesarkan file serta waktu
+	// marshal/parse. Format lama tetap terbaca (JSON ignoran spasi).
+	b, err := json.Marshal(f)
 	if err != nil {
 		return fmt.Errorf("encode cache: %w", err)
 	}

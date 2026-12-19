@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	chronoscalc "github.com/MinatoAka/chronos-calc/v2"
@@ -31,6 +32,30 @@ const alternateYahooURL = "https://query2.finance.yahoo.com/v8/finance/chart"
 type Yahoo struct {
 	Browser *browser.Browser
 	BaseURL string
+
+	// names menyimpan nama resmi yang sudah terlihat di meta respons
+	// chart, supaya Name() tidak perlu request tambahan: meta chart
+	// selalu memuat longName pada fetch candle yang sama.
+	mu    sync.Mutex
+	names map[string]string
+}
+
+func (s *Yahoo) rememberName(native, name string) {
+	if name == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.names == nil {
+		s.names = make(map[string]string)
+	}
+	s.names[native] = name
+}
+
+func (s *Yahoo) cachedName(native string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.names[native]
 }
 
 // NewYahoo membuat adapter dengan timeout tertentu. Request lewat
@@ -128,10 +153,16 @@ type yahooQuoteResponse struct {
 // Candles; kegagalan total mengembalikan error dan pemanggil cukup
 // mengabaikannya — laporan tetap bisa dibuat tanpa nama resmi.
 func (s *Yahoo) Name(ctx context.Context, sym market.Symbol) (string, error) {
+	// Nama dari meta fetch chart sebelumnya (jalur normal loader:
+	// Candles dulu, baru Name) — tanpa request tambahan apa pun.
+	if name := s.cachedName(sym.Native); name != "" {
+		return name, nil
+	}
 	var lastErr error
 	for _, base := range s.endpoints() {
 		name, err := s.fetchQuoteName(ctx, base, sym)
 		if err == nil && name != "" {
+			s.rememberName(sym.Native, name)
 			return name, nil
 		}
 		if err != nil {
@@ -141,6 +172,7 @@ func (s *Yahoo) Name(ctx context.Context, sym market.Symbol) (string, error) {
 	for _, base := range s.endpoints() {
 		name, err := s.fetchChartMetaName(ctx, base, sym)
 		if err == nil && name != "" {
+			s.rememberName(sym.Native, name)
 			return name, nil
 		}
 		if err != nil {
@@ -253,6 +285,11 @@ func (s *Yahoo) fetch(ctx context.Context, base string, req Request) ([]chronosc
 	}
 
 	res := resp.Chart.Result[0]
+	// Meta chart selalu membawa nama resmi; simpan untuk Name()
+	// supaya loader tidak perlu request quote terpisah.
+	if name := firstNonEmpty(res.Meta.LongName, res.Meta.ShortName); name != "" {
+		s.rememberName(req.Symbol.Native, name)
+	}
 	if len(res.Timestamp) == 0 || len(res.Indicators.Quote) == 0 {
 		return nil, fmt.Errorf("yahoo: %w untuk %s", ErrNoData, req.Symbol.Native)
 	}

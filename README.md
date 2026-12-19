@@ -37,6 +37,13 @@ go build -o chronos ./cmd/newchronos
 ./chronos --help          # semua flag
 ```
 
+Build ramping — disarankan di Termux/HP: biner ±8,8MB dari ±13MB,
+tanpa mengubah perilaku:
+
+```bash
+go build -trimpath -ldflags="-s -w" -o chronos ./cmd/newchronos
+```
+
 ## Fitur
 
 - **TUI interaktif** dengan tab profil Crypto/IDX/US, tab simbol, sidebar,

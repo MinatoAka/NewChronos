@@ -247,9 +247,17 @@ func run(argv []string) int {
 		if *mouse {
 			progOpts = append(progOpts, tea.WithMouseCellMotion())
 		}
+		// Sesi TUI memuat banyak tab paralel: penulisan cache
+		// digabung (debounce), lalu di-flush sekali saat program
+		// selesai. Mode CLI lain tetap simpan sinkron per fetch.
+		loader.CoalesceCacheWrites = true
 		p := tea.NewProgram(tui.New(opts), progOpts...)
-		if _, err := p.Run(); err != nil {
-			fmt.Fprintln(os.Stderr, "newchronos:", err)
+		_, runErr := p.Run()
+		if err := store.Flush(); err != nil {
+			fmt.Fprintln(os.Stderr, "newchronos: simpan cache:", err)
+		}
+		if runErr != nil {
+			fmt.Fprintln(os.Stderr, "newchronos:", runErr)
 			return 1
 		}
 		return 0

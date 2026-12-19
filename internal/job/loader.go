@@ -34,6 +34,13 @@ type Loader struct {
 
 	// Now bisa diganti di tes.
 	Now func() time.Time
+
+	// CoalesceCacheWrites menunda penulisan cache.json (debounce di
+	// Store) supaya banyak load paralel dalam satu sesi TUI tidak
+	// menulis ulang seluruh file berulang kali. Pemilik sesi wajib
+	// memanggil Store.Flush saat sesi berakhir; mode CLI sekali
+	// jalan membiarkannya false agar cache tersimpan sebelum keluar.
+	CoalesceCacheWrites bool
 }
 
 // NewLoader membangun loader dari sumber, cache, dan profil aktif.
@@ -194,11 +201,16 @@ func (l *Loader) Load(ctx context.Context, sym market.Symbol, force bool) (repor
 
 	var warn string
 	if l.store != nil {
-		if _, err := l.store.Prune(CacheMaxAge, now); err != nil {
-			warn = "⚠ prune cache gagal: " + err.Error()
+		// Prune + simpan dalam satu operasi: satu tulis file per
+		// fetch, bukan dua (dan di sesi TUI bisa tertunda/debounce).
+		var cerr error
+		if l.CoalesceCacheWrites {
+			_, cerr = l.store.PutPrunedDeferred(key, entry, CacheMaxAge, now)
+		} else {
+			_, cerr = l.store.PutPruned(key, entry, CacheMaxAge, now)
 		}
-		if err := l.store.Put(key, entry); err != nil {
-			warn = "⚠ cache tidak tertulis: " + err.Error()
+		if cerr != nil {
+			warn = "⚠ cache tidak tertulis: " + cerr.Error()
 		}
 	}
 

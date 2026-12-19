@@ -504,7 +504,9 @@ func compactMoneyQuote(v float64, quote string) string {
 	case abs >= 1e3:
 		return trimFrac(v/1e3, 1) + " rb"
 	default:
-		return trimFrac(v, 2)
+		// Nilai kecil memakai presisi adaptif MoneyQuote supaya koin
+		// receh tidak menjadi "0" dari trimFrac 2 desimal.
+		return MoneyQuote(v, quote)
 	}
 }
 
