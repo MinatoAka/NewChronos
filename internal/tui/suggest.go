@@ -16,7 +16,52 @@ type symbolSuggestion struct {
 	ticker   string
 	name     string
 	keywords string
+
+	// Teks pencarian terpra-hitung (prepare) supaya filterSuggestions
+	// tidak membangun ulang ToLower/teks ringkas untuk semua item di
+	// setiap ketikan. Kosong pada item dinamis (tab terbuka) — jalur
+	// itu menghitungnya sekali pakai di searchTexts.
+	lowerTicker     string
+	compactTicker   string
+	haystack        string
+	compactHaystack string
 }
+
+// prepare menghitung field pencarian untuk satu item.
+func (s *symbolSuggestion) prepare() {
+	s.lowerTicker = strings.ToLower(s.ticker)
+	s.compactTicker = compactSuggestionText(s.ticker)
+	s.haystack = s.lowerTicker + " " + strings.ToLower(s.name) + " " + strings.ToLower(s.keywords)
+	s.compactHaystack = compactSuggestionText(s.haystack)
+}
+
+func prepareSuggestions(items []symbolSuggestion) []symbolSuggestion {
+	for i := range items {
+		items[i].prepare()
+	}
+	return items
+}
+
+// searchTexts mengembalikan teks pencarian item: dari cache prepare
+// bila ada, atau hitungan sekali pakai untuk item dinamis.
+func (s symbolSuggestion) searchTexts() (tickerL, tickerC, hay, hayC string) {
+	if s.compactHaystack != "" {
+		return s.lowerTicker, s.compactTicker, s.haystack, s.compactHaystack
+	}
+	tickerL = strings.ToLower(s.ticker)
+	hay = tickerL + " " + strings.ToLower(s.name) + " " + strings.ToLower(s.keywords)
+	return tickerL, compactSuggestionText(s.ticker), hay, compactSuggestionText(hay)
+}
+
+// Katalog dibangun SEKALI (termasuk pra-hitung indeks pencariannya)
+// dan dipakai ulang: suggestionName(reportTitle) dan prompt memanggil
+// symbolCatalog berkali-kali per frame/ketikan. Item katalog dianggap
+// immutable — pemanggil hanya membaca atau menyalin nilainya.
+var (
+	cachedCatalogCrypto = prepareSuggestions(catalogCrypto())
+	cachedCatalogIDX    = prepareSuggestions(catalogIDX())
+	cachedCatalogUS     = prepareSuggestions(catalogUS())
+)
 
 // symbolCatalog mengembalikan katalog saran untuk satu profil saja.
 // Katalog tiap profil dipisah tegas di fungsi sendiri (catalogCrypto,
@@ -26,11 +71,11 @@ type symbolSuggestion struct {
 func symbolCatalog(mkt market.Market) []symbolSuggestion {
 	switch mkt {
 	case market.IDX:
-		return catalogIDX()
+		return cachedCatalogIDX
 	case market.US:
-		return catalogUS()
+		return cachedCatalogUS
 	default:
-		return catalogCrypto()
+		return cachedCatalogCrypto
 	}
 }
 
@@ -40,52 +85,52 @@ func symbolCatalog(mkt market.Market) []symbolSuggestion {
 // catalogUS.
 func catalogIDX() []symbolSuggestion {
 	return []symbolSuggestion{
-		{"BBCA.JK", "Bank BCA", "bca bank central asia"},
-		{"BBRI.JK", "Bank BRI", "bri bank rakyat indonesia"},
-		{"BMRI.JK", "Bank Mandiri", "mandiri bank"},
-		{"BBNI.JK", "Bank BNI", "bni bank negara indonesia"},
-		{"TLKM.JK", "Telkom Indonesia", "telkom telekomunikasi"},
-		{"ASII.JK", "Astra International", "astra asii otomotif"},
-		{"GOTO.JK", "GoTo Gojek Tokopedia", "goto gojek tokopedia"},
-		{"AMMN.JK", "Amman Mineral", "amman mineral tambang tembaga"},
-		{"BYAN.JK", "Bayan Resources", "bayan batubara"},
-		{"ITMG.JK", "Indo Tambangraya", "itmg batubara tambang"},
-		{"PTBA.JK", "Bukit Asam", "ptba bukit asam batubara tambang"},
-		{"MEDC.JK", "Medco Energi", "medco energi minyak gas"},
-		{"UNTR.JK", "United Tractors", "untr united tractors"},
-		{"ICBP.JK", "Indofood CBP", "icbp indofood cbp mi instan"},
-		{"INDF.JK", "Indofood Sukses Makmur", "indf indofood"},
-		{"KLBF.JK", "Kalbe Farma", "klbf kalbe farmasi obat"},
-		{"GGRM.JK", "Gudang Garam", "ggrm gudang garam rokok"},
-		{"HMSP.JK", "HM Sampoerna", "hmsp sampoerna rokok"},
-		{"EXCL.JK", "XL Axiata", "excl xl axiata telekomunikasi"},
-		{"ISAT.JK", "Indosat Ooredoo", "isat indosat ooredoo telekomunikasi"},
-		{"SMGR.JK", "Semen Indonesia", "smgr semen indonesia"},
-		{"INTP.JK", "Indocement", "intp indocement semen"},
-		{"JSMR.JK", "Jasa Marga", "jsmr jasa marga jalan tol"},
-		{"PGAS.JK", "Perusahaan Gas Negara", "pgas perusahaan gas negara"},
-		{"ANTM.JK", "Aneka Tambang", "antm aneka tambang emas"},
-		{"INCO.JK", "Vale Indonesia", "inco vale nikel tambang"},
-		{"TINS.JK", "Timah", "tins timah tambang"},
-		{"MDKA.JK", "Merdeka Copper Gold", "mdka merdeka copper emas tambang"},
-		{"BRPT.JK", "Barito Pacific", "brpt barito pacific petrokimia"},
-		{"BREN.JK", "Barito Renewables", "bren barito renewables energi"},
-		{"TPIA.JK", "Chandra Asri", "tpia chandra asri petrokimia"},
-		{"AMRT.JK", "Sumber Alfaria (Alfamart)", "amrt alfamart sumber alfaria ritel"},
-		{"ACES.JK", "Ace Hardware", "aces ace hardware ritel"},
-		{"ERAA.JK", "Erajaya", "eraa erajaya ritel ponsel"},
-		{"MAPI.JK", "Mitra Adiperkasa", "mapi mitra adiperkasa ritel"},
-		{"MYOR.JK", "Mayora Indah", "myor mayora makanan"},
-		{"ROTI.JK", "Nippon Indosari", "roti nippon indosari sari roti"},
-		{"SIDO.JK", "Sido Muncul", "sido sido muncul herbal"},
-		{"KAEF.JK", "Kimia Farma", "kaef kimia farma farmasi"},
-		{"CPIN.JK", "Charoen Pokphand", "cpin charoen pokphand pakan ayam"},
-		{"JPFA.JK", "Japfa Comfeed", "jpfa japfa comfeed pakan ayam"},
-		{"AALI.JK", "Astra Agro Lestari", "aali astra agro sawit perkebunan"},
-		{"LSIP.JK", "PP London Sumatra", "lsip london sumatra sawit perkebunan"},
-		{"BSDE.JK", "Bumi Serpong Damai", "bsde bumi serpong damai bsd properti"},
-		{"CTRA.JK", "Ciputra Development", "ctra ciputra properti"},
-		{"SMRA.JK", "Summarecon Agung", "smra summarecon properti"},
+		{ticker: "BBCA.JK", name: "Bank BCA", keywords: "bca bank central asia"},
+		{ticker: "BBRI.JK", name: "Bank BRI", keywords: "bri bank rakyat indonesia"},
+		{ticker: "BMRI.JK", name: "Bank Mandiri", keywords: "mandiri bank"},
+		{ticker: "BBNI.JK", name: "Bank BNI", keywords: "bni bank negara indonesia"},
+		{ticker: "TLKM.JK", name: "Telkom Indonesia", keywords: "telkom telekomunikasi"},
+		{ticker: "ASII.JK", name: "Astra International", keywords: "astra asii otomotif"},
+		{ticker: "GOTO.JK", name: "GoTo Gojek Tokopedia", keywords: "goto gojek tokopedia"},
+		{ticker: "AMMN.JK", name: "Amman Mineral", keywords: "amman mineral tambang tembaga"},
+		{ticker: "BYAN.JK", name: "Bayan Resources", keywords: "bayan batubara"},
+		{ticker: "ITMG.JK", name: "Indo Tambangraya", keywords: "itmg batubara tambang"},
+		{ticker: "PTBA.JK", name: "Bukit Asam", keywords: "ptba bukit asam batubara tambang"},
+		{ticker: "MEDC.JK", name: "Medco Energi", keywords: "medco energi minyak gas"},
+		{ticker: "UNTR.JK", name: "United Tractors", keywords: "untr united tractors"},
+		{ticker: "ICBP.JK", name: "Indofood CBP", keywords: "icbp indofood cbp mi instan"},
+		{ticker: "INDF.JK", name: "Indofood Sukses Makmur", keywords: "indf indofood"},
+		{ticker: "KLBF.JK", name: "Kalbe Farma", keywords: "klbf kalbe farmasi obat"},
+		{ticker: "GGRM.JK", name: "Gudang Garam", keywords: "ggrm gudang garam rokok"},
+		{ticker: "HMSP.JK", name: "HM Sampoerna", keywords: "hmsp sampoerna rokok"},
+		{ticker: "EXCL.JK", name: "XL Axiata", keywords: "excl xl axiata telekomunikasi"},
+		{ticker: "ISAT.JK", name: "Indosat Ooredoo", keywords: "isat indosat ooredoo telekomunikasi"},
+		{ticker: "SMGR.JK", name: "Semen Indonesia", keywords: "smgr semen indonesia"},
+		{ticker: "INTP.JK", name: "Indocement", keywords: "intp indocement semen"},
+		{ticker: "JSMR.JK", name: "Jasa Marga", keywords: "jsmr jasa marga jalan tol"},
+		{ticker: "PGAS.JK", name: "Perusahaan Gas Negara", keywords: "pgas perusahaan gas negara"},
+		{ticker: "ANTM.JK", name: "Aneka Tambang", keywords: "antm aneka tambang emas"},
+		{ticker: "INCO.JK", name: "Vale Indonesia", keywords: "inco vale nikel tambang"},
+		{ticker: "TINS.JK", name: "Timah", keywords: "tins timah tambang"},
+		{ticker: "MDKA.JK", name: "Merdeka Copper Gold", keywords: "mdka merdeka copper emas tambang"},
+		{ticker: "BRPT.JK", name: "Barito Pacific", keywords: "brpt barito pacific petrokimia"},
+		{ticker: "BREN.JK", name: "Barito Renewables", keywords: "bren barito renewables energi"},
+		{ticker: "TPIA.JK", name: "Chandra Asri", keywords: "tpia chandra asri petrokimia"},
+		{ticker: "AMRT.JK", name: "Sumber Alfaria (Alfamart)", keywords: "amrt alfamart sumber alfaria ritel"},
+		{ticker: "ACES.JK", name: "Ace Hardware", keywords: "aces ace hardware ritel"},
+		{ticker: "ERAA.JK", name: "Erajaya", keywords: "eraa erajaya ritel ponsel"},
+		{ticker: "MAPI.JK", name: "Mitra Adiperkasa", keywords: "mapi mitra adiperkasa ritel"},
+		{ticker: "MYOR.JK", name: "Mayora Indah", keywords: "myor mayora makanan"},
+		{ticker: "ROTI.JK", name: "Nippon Indosari", keywords: "roti nippon indosari sari roti"},
+		{ticker: "SIDO.JK", name: "Sido Muncul", keywords: "sido sido muncul herbal"},
+		{ticker: "KAEF.JK", name: "Kimia Farma", keywords: "kaef kimia farma farmasi"},
+		{ticker: "CPIN.JK", name: "Charoen Pokphand", keywords: "cpin charoen pokphand pakan ayam"},
+		{ticker: "JPFA.JK", name: "Japfa Comfeed", keywords: "jpfa japfa comfeed pakan ayam"},
+		{ticker: "AALI.JK", name: "Astra Agro Lestari", keywords: "aali astra agro sawit perkebunan"},
+		{ticker: "LSIP.JK", name: "PP London Sumatra", keywords: "lsip london sumatra sawit perkebunan"},
+		{ticker: "BSDE.JK", name: "Bumi Serpong Damai", keywords: "bsde bumi serpong damai bsd properti"},
+		{ticker: "CTRA.JK", name: "Ciputra Development", keywords: "ctra ciputra properti"},
+		{ticker: "SMRA.JK", name: "Summarecon Agung", keywords: "smra summarecon properti"},
 	}
 }
 
@@ -97,109 +142,109 @@ func catalogIDX() []symbolSuggestion {
 func catalogUS() []symbolSuggestion {
 	return []symbolSuggestion{
 		// Indeks gabungan, ditandai awalan ^ di Yahoo.
-		{"^GSPC", "S&P 500", "sp500 s&p500 snp500 standard poor"},
-		{"^DJI", "Dow Jones (Dow 30)", "dow jones industrial average dow30 dow 30"},
-		{"^IXIC", "Nasdaq Composite", "nasdaq composite nasdaq"},
-		{"^NDX", "Nasdaq-100", "nasdaq 100 nasdaq100 ndx"},
-		{"^RUT", "Russell 2000", "russell 2000 rut small cap"},
-		{"^NYA", "NYSE Composite", "nyse composite nya"},
-		{"^VIX", "CBOE Volatility Index", "vix volatility ketakutan fear index"},
-		{"^JKSE", "IHSG (IDX Composite)", "ihsg jkse jakarta composite bei bursa efek indonesia gabungan universal"},
-		{"^FTSE", "FTSE 100", "ftse 100 london inggris uk"},
-		{"^N225", "Nikkei 225", "nikkei 225 n225 jepang japan"},
-		{"^HSI", "Hang Seng", "hang seng hsi hong kong"},
-		{"^GDAXI", "DAX 40", "dax jerman germany gdaxi"},
-		{"^FCHI", "CAC 40", "cac 40 fchi paris perancis france"},
-		{"^KS11", "KOSPI", "kospi ks11 korea selatan"},
-		{"^AXJO", "S&P/ASX 200", "asx 200 axjo australia"},
-		{"^GSPTSE", "S&P/TSX Composite", "tsx gsptse kanada canada"},
-		{"^BSESN", "SENSEX", "sensex bsesn india bse"},
-		{"^BVSP", "Bovespa", "bovespa bvsp brasil brazil"},
-		{"^STOXX50E", "Euro Stoxx 50", "euro stoxx 50 stoxx50e eropa europe"},
+		{ticker: "^GSPC", name: "S&P 500", keywords: "sp500 s&p500 snp500 standard poor"},
+		{ticker: "^DJI", name: "Dow Jones (Dow 30)", keywords: "dow jones industrial average dow30 dow 30"},
+		{ticker: "^IXIC", name: "Nasdaq Composite", keywords: "nasdaq composite nasdaq"},
+		{ticker: "^NDX", name: "Nasdaq-100", keywords: "nasdaq 100 nasdaq100 ndx"},
+		{ticker: "^RUT", name: "Russell 2000", keywords: "russell 2000 rut small cap"},
+		{ticker: "^NYA", name: "NYSE Composite", keywords: "nyse composite nya"},
+		{ticker: "^VIX", name: "CBOE Volatility Index", keywords: "vix volatility ketakutan fear index"},
+		{ticker: "^JKSE", name: "IHSG (IDX Composite)", keywords: "ihsg jkse jakarta composite bei bursa efek indonesia gabungan universal"},
+		{ticker: "^FTSE", name: "FTSE 100", keywords: "ftse 100 london inggris uk"},
+		{ticker: "^N225", name: "Nikkei 225", keywords: "nikkei 225 n225 jepang japan"},
+		{ticker: "^HSI", name: "Hang Seng", keywords: "hang seng hsi hong kong"},
+		{ticker: "^GDAXI", name: "DAX 40", keywords: "dax jerman germany gdaxi"},
+		{ticker: "^FCHI", name: "CAC 40", keywords: "cac 40 fchi paris perancis france"},
+		{ticker: "^KS11", name: "KOSPI", keywords: "kospi ks11 korea selatan"},
+		{ticker: "^AXJO", name: "S&P/ASX 200", keywords: "asx 200 axjo australia"},
+		{ticker: "^GSPTSE", name: "S&P/TSX Composite", keywords: "tsx gsptse kanada canada"},
+		{ticker: "^BSESN", name: "SENSEX", keywords: "sensex bsesn india bse"},
+		{ticker: "^BVSP", name: "Bovespa", keywords: "bovespa bvsp brasil brazil"},
+		{ticker: "^STOXX50E", name: "Euro Stoxx 50", keywords: "euro stoxx 50 stoxx50e eropa europe"},
 		// Saham tunggal AS.
-		{"AAPL", "Apple", "apple iphone aapl"},
-		{"MSFT", "Microsoft", "microsoft windows msft"},
-		{"NVDA", "Nvidia", "nvidia nvda gpu ai"},
-		{"AMZN", "Amazon", "amazon amzn belanja online"},
-		{"GOOGL", "Alphabet (Google)", "google alphabet googl youtube"},
-		{"META", "Meta Platforms", "meta facebook meta instagram whatsapp"},
-		{"TSLA", "Tesla", "tesla tsla mobil listrik ev"},
-		{"BRK-B", "Berkshire Hathaway", "berkshire hathaway buffett brk.b brk-b"},
-		{"AVGO", "Broadcom", "broadcom avgo chip"},
-		{"LLY", "Eli Lilly", "eli lilly lly farmasi obat"},
-		{"JPM", "JPMorgan Chase", "jpmorgan chase bank jpm"},
-		{"BAC", "Bank of America", "bank of america bac boa"},
-		{"WFC", "Wells Fargo", "wells fargo bank wfc"},
-		{"GS", "Goldman Sachs", "goldman sachs bank investasi"},
-		{"V", "Visa", "visa kartu pembayaran"},
-		{"MA", "Mastercard", "mastercard kartu pembayaran"},
-		{"AXP", "American Express", "american express amex axp"},
-		{"UNH", "UnitedHealth", "unitedhealth unh asuransi kesehatan"},
-		{"XOM", "Exxon Mobil", "exxon mobil xom minyak energi"},
-		{"CVX", "Chevron", "chevron cvx minyak energi"},
-		{"HD", "Home Depot", "home depot hd ritel perkakas"},
-		{"WMT", "Walmart", "walmart wmt ritel supermarket"},
-		{"COST", "Costco", "costco cost grosir ritel"},
-		{"PG", "Procter & Gamble", "procter gamble pg sabun konsumen"},
-		{"JNJ", "Johnson & Johnson", "johnson & johnson jnj farmasi"},
-		{"KO", "Coca-Cola", "coca cola coke ko minuman"},
-		{"PEP", "PepsiCo", "pepsico pepsi pep minuman makanan"},
-		{"MCD", "McDonald's", "mcdonalds mcd restoran burger"},
-		{"NFLX", "Netflix", "netflix nflx streaming film"},
-		{"DIS", "Walt Disney", "disney walt dis hiburan film"},
-		{"ADBE", "Adobe", "adobe adbe photoshop perangkat lunak"},
-		{"CRM", "Salesforce", "salesforce crm perangkat lunak"},
-		{"CSCO", "Cisco", "cisco csco jaringan"},
-		{"ORCL", "Oracle", "oracle orcl basis data perangkat lunak"},
-		{"AMD", "AMD", "amd advanced micro devices chip prosesor"},
-		{"INTC", "Intel", "intel intc chip prosesor komputer"},
-		{"QCOM", "Qualcomm", "qualcomm qcom chip ponsel"},
-		{"TXN", "Texas Instruments", "texas instruments txn chip"},
-		{"PLTR", "Palantir", "palantir pltr data ai perangkat lunak"},
-		{"HON", "Honeywell", "honeywell hon industri"},
-		{"LIN", "Linde", "linde lin gas industri"},
-		{"CAT", "Caterpillar", "caterpillar cat alat berat konstruksi"},
-		{"BA", "Boeing", "boeing ba pesawat antariksa"},
-		{"GE", "GE Aerospace", "general electric ge aerospace mesin jet"},
-		{"F", "Ford Motor", "ford mobil f motor otomotif"},
-		{"GM", "General Motors", "general motors gm mobil otomotif"},
-		{"UBER", "Uber", "uber ojek online transportasi"},
-		{"ABNB", "Airbnb", "airbnb abnb penginapan travel"},
-		{"SHOP", "Shopify", "shopify shop dagangonline e-commerce"},
-		{"SPOT", "Spotify", "spotify spot musik streaming"},
-		{"PYPL", "PayPal", "paypal pypl pembayaran online"},
-		{"COIN", "Coinbase", "coinbase coin kripto exchange"},
-		{"MSTR", "MicroStrategy (Strategy)", "microstrategy strategy mstr bitcoin"},
+		{ticker: "AAPL", name: "Apple", keywords: "apple iphone aapl"},
+		{ticker: "MSFT", name: "Microsoft", keywords: "microsoft windows msft"},
+		{ticker: "NVDA", name: "Nvidia", keywords: "nvidia nvda gpu ai"},
+		{ticker: "AMZN", name: "Amazon", keywords: "amazon amzn belanja online"},
+		{ticker: "GOOGL", name: "Alphabet (Google)", keywords: "google alphabet googl youtube"},
+		{ticker: "META", name: "Meta Platforms", keywords: "meta facebook meta instagram whatsapp"},
+		{ticker: "TSLA", name: "Tesla", keywords: "tesla tsla mobil listrik ev"},
+		{ticker: "BRK-B", name: "Berkshire Hathaway", keywords: "berkshire hathaway buffett brk.b brk-b"},
+		{ticker: "AVGO", name: "Broadcom", keywords: "broadcom avgo chip"},
+		{ticker: "LLY", name: "Eli Lilly", keywords: "eli lilly lly farmasi obat"},
+		{ticker: "JPM", name: "JPMorgan Chase", keywords: "jpmorgan chase bank jpm"},
+		{ticker: "BAC", name: "Bank of America", keywords: "bank of america bac boa"},
+		{ticker: "WFC", name: "Wells Fargo", keywords: "wells fargo bank wfc"},
+		{ticker: "GS", name: "Goldman Sachs", keywords: "goldman sachs bank investasi"},
+		{ticker: "V", name: "Visa", keywords: "visa kartu pembayaran"},
+		{ticker: "MA", name: "Mastercard", keywords: "mastercard kartu pembayaran"},
+		{ticker: "AXP", name: "American Express", keywords: "american express amex axp"},
+		{ticker: "UNH", name: "UnitedHealth", keywords: "unitedhealth unh asuransi kesehatan"},
+		{ticker: "XOM", name: "Exxon Mobil", keywords: "exxon mobil xom minyak energi"},
+		{ticker: "CVX", name: "Chevron", keywords: "chevron cvx minyak energi"},
+		{ticker: "HD", name: "Home Depot", keywords: "home depot hd ritel perkakas"},
+		{ticker: "WMT", name: "Walmart", keywords: "walmart wmt ritel supermarket"},
+		{ticker: "COST", name: "Costco", keywords: "costco cost grosir ritel"},
+		{ticker: "PG", name: "Procter & Gamble", keywords: "procter gamble pg sabun konsumen"},
+		{ticker: "JNJ", name: "Johnson & Johnson", keywords: "johnson & johnson jnj farmasi"},
+		{ticker: "KO", name: "Coca-Cola", keywords: "coca cola coke ko minuman"},
+		{ticker: "PEP", name: "PepsiCo", keywords: "pepsico pepsi pep minuman makanan"},
+		{ticker: "MCD", name: "McDonald's", keywords: "mcdonalds mcd restoran burger"},
+		{ticker: "NFLX", name: "Netflix", keywords: "netflix nflx streaming film"},
+		{ticker: "DIS", name: "Walt Disney", keywords: "disney walt dis hiburan film"},
+		{ticker: "ADBE", name: "Adobe", keywords: "adobe adbe photoshop perangkat lunak"},
+		{ticker: "CRM", name: "Salesforce", keywords: "salesforce crm perangkat lunak"},
+		{ticker: "CSCO", name: "Cisco", keywords: "cisco csco jaringan"},
+		{ticker: "ORCL", name: "Oracle", keywords: "oracle orcl basis data perangkat lunak"},
+		{ticker: "AMD", name: "AMD", keywords: "amd advanced micro devices chip prosesor"},
+		{ticker: "INTC", name: "Intel", keywords: "intel intc chip prosesor komputer"},
+		{ticker: "QCOM", name: "Qualcomm", keywords: "qualcomm qcom chip ponsel"},
+		{ticker: "TXN", name: "Texas Instruments", keywords: "texas instruments txn chip"},
+		{ticker: "PLTR", name: "Palantir", keywords: "palantir pltr data ai perangkat lunak"},
+		{ticker: "HON", name: "Honeywell", keywords: "honeywell hon industri"},
+		{ticker: "LIN", name: "Linde", keywords: "linde lin gas industri"},
+		{ticker: "CAT", name: "Caterpillar", keywords: "caterpillar cat alat berat konstruksi"},
+		{ticker: "BA", name: "Boeing", keywords: "boeing ba pesawat antariksa"},
+		{ticker: "GE", name: "GE Aerospace", keywords: "general electric ge aerospace mesin jet"},
+		{ticker: "F", name: "Ford Motor", keywords: "ford mobil f motor otomotif"},
+		{ticker: "GM", name: "General Motors", keywords: "general motors gm mobil otomotif"},
+		{ticker: "UBER", name: "Uber", keywords: "uber ojek online transportasi"},
+		{ticker: "ABNB", name: "Airbnb", keywords: "airbnb abnb penginapan travel"},
+		{ticker: "SHOP", name: "Shopify", keywords: "shopify shop dagangonline e-commerce"},
+		{ticker: "SPOT", name: "Spotify", keywords: "spotify spot musik streaming"},
+		{ticker: "PYPL", name: "PayPal", keywords: "paypal pypl pembayaran online"},
+		{ticker: "COIN", name: "Coinbase", keywords: "coinbase coin kripto exchange"},
+		{ticker: "MSTR", name: "MicroStrategy (Strategy)", keywords: "microstrategy strategy mstr bitcoin"},
 		// Forex dan kripto versi Yahoo.
-		{"EURUSD=X", "Euro vs Dolar AS", "eurusd euro forex dolar"},
-		{"GBPUSD=X", "Pound vs Dolar AS", "gbpusd pound sterling forex dolar"},
-		{"USDJPY=X", "Dolar AS vs Yen", "usdjpy yen forex dolar jepang"},
-		{"BTC-USD", "Bitcoin (Yahoo)", "bitcoin btc yahoo dolar"},
-		{"ETH-USD", "Ethereum (Yahoo)", "ethereum eth yahoo dolar"},
+		{ticker: "EURUSD=X", name: "Euro vs Dolar AS", keywords: "eurusd euro forex dolar"},
+		{ticker: "GBPUSD=X", name: "Pound vs Dolar AS", keywords: "gbpusd pound sterling forex dolar"},
+		{ticker: "USDJPY=X", name: "Dolar AS vs Yen", keywords: "usdjpy yen forex dolar jepang"},
+		{ticker: "BTC-USD", name: "Bitcoin (Yahoo)", keywords: "bitcoin btc yahoo dolar"},
+		{ticker: "ETH-USD", name: "Ethereum (Yahoo)", keywords: "ethereum eth yahoo dolar"},
 	}
 }
 
 // catalogCrypto adalah saran pasangan Indodax (IDR).
 func catalogCrypto() []symbolSuggestion {
 	return []symbolSuggestion{
-		{"BTC/IDR", "Bitcoin", "bitcoin btc"},
-		{"ETH/IDR", "Ethereum", "ethereum ether eth"},
-		{"SOL/IDR", "Solana", "solana sol"},
-		{"XRP/IDR", "Ripple (XRP)", "ripple xrp"},
-		{"DOGE/IDR", "Dogecoin", "dogecoin doge meme"},
-		{"ADA/IDR", "Cardano", "cardano ada"},
-		{"BNB/IDR", "BNB (Binance Coin)", "binance coin bnb"},
-		{"LINK/IDR", "Chainlink", "chainlink link oracle"},
-		{"DOT/IDR", "Polkadot", "polkadot dot"},
-		{"LTC/IDR", "Litecoin", "litecoin ltc"},
-		{"BCH/IDR", "Bitcoin Cash", "bitcoin cash bch"},
-		{"AVAX/IDR", "Avalanche", "avalanche avax"},
-		{"NEAR/IDR", "Near Protocol", "near protocol near"},
-		{"ATOM/IDR", "Cosmos", "cosmos atom kripto"},
-		{"UNI/IDR", "Uniswap", "uniswap uni dex"},
-		{"XLM/IDR", "Stellar", "stellar xlm lumen"},
-		{"TRX/IDR", "Tron", "tron trx"},
-		{"ETC/IDR", "Ethereum Classic", "ethereum classic etc"},
+		{ticker: "BTC/IDR", name: "Bitcoin", keywords: "bitcoin btc"},
+		{ticker: "ETH/IDR", name: "Ethereum", keywords: "ethereum ether eth"},
+		{ticker: "SOL/IDR", name: "Solana", keywords: "solana sol"},
+		{ticker: "XRP/IDR", name: "Ripple (XRP)", keywords: "ripple xrp"},
+		{ticker: "DOGE/IDR", name: "Dogecoin", keywords: "dogecoin doge meme"},
+		{ticker: "ADA/IDR", name: "Cardano", keywords: "cardano ada"},
+		{ticker: "BNB/IDR", name: "BNB (Binance Coin)", keywords: "binance coin bnb"},
+		{ticker: "LINK/IDR", name: "Chainlink", keywords: "chainlink link oracle"},
+		{ticker: "DOT/IDR", name: "Polkadot", keywords: "polkadot dot"},
+		{ticker: "LTC/IDR", name: "Litecoin", keywords: "litecoin ltc"},
+		{ticker: "BCH/IDR", name: "Bitcoin Cash", keywords: "bitcoin cash bch"},
+		{ticker: "AVAX/IDR", name: "Avalanche", keywords: "avalanche avax"},
+		{ticker: "NEAR/IDR", name: "Near Protocol", keywords: "near protocol near"},
+		{ticker: "ATOM/IDR", name: "Cosmos", keywords: "cosmos atom kripto"},
+		{ticker: "UNI/IDR", name: "Uniswap", keywords: "uniswap uni dex"},
+		{ticker: "XLM/IDR", name: "Stellar", keywords: "stellar xlm lumen"},
+		{ticker: "TRX/IDR", name: "Tron", keywords: "tron trx"},
+		{ticker: "ETC/IDR", name: "Ethereum Classic", keywords: "ethereum classic etc"},
 	}
 }
 
@@ -282,12 +327,10 @@ func filterSuggestions(all []symbolSuggestion, query string) []symbolSuggestion 
 	}
 	var hits []scored
 	for i, s := range all {
-		tickerL := strings.ToLower(s.ticker)
-		hay := tickerL + " " + strings.ToLower(s.name) + " " + strings.ToLower(s.keywords)
-		hayC := compactSuggestionText(hay)
+		tickerL, tickerC, hay, hayC := s.searchTexts()
 		score := 0
 		switch {
-		case tickerL == q || (qc != "" && compactSuggestionText(s.ticker) == qc):
+		case tickerL == q || (qc != "" && tickerC == qc):
 			score = 100
 		case strings.HasPrefix(tickerL, q):
 			score = 80
@@ -307,7 +350,9 @@ func filterSuggestions(all []symbolSuggestion, query string) []symbolSuggestion 
 			hits = append(hits, scored{s, score, i})
 		}
 	}
-	sort.SliceStable(hits, func(a, b int) bool {
+	// Kunci urut total (skor, lalu indeks katalog yang unik) membuat
+	// hasil sort tidak bergantung stabilitas, jadi Slice cukup.
+	sort.Slice(hits, func(a, b int) bool {
 		if hits[a].score != hits[b].score {
 			return hits[a].score > hits[b].score
 		}

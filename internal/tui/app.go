@@ -697,7 +697,9 @@ func (m *Model) refreshPromptSuggestions() {
 			continue
 		}
 		seen[key] = true
-		out = append(out, symbolSuggestion{ticker: tick, name: suggestionName(m.profile, tick)})
+		item := symbolSuggestion{ticker: tick, name: suggestionName(m.profile, tick)}
+		item.prepare()
+		out = append(out, item)
 	}
 	for _, s := range symbolCatalog(m.profile) {
 		key := strings.ToUpper(s.ticker)
