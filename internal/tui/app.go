@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -92,6 +93,25 @@ type tab struct {
 	// seperti ini yang boleh ditawarkan pindah ke profil lawan saat
 	// jalurnya tidak punya data.
 	bare bool
+	// repGen naik setiap t.rep diganti di jalur produksi (applyLoaded,
+	// refresh dummy); jadi bagian kunci cache render.Lines.
+	repGen   int
+	lines    []string
+	linesKey reportCacheKey
+	linesOK  bool
+}
+
+// reportCacheKey adalah identitas cache render.Lines satu tab. Semua
+// input Options render.Lines dari jalur TUI tercakup: lebar, gaya
+// tema (nama + NoColor + ASCII), HideSeasonGraph, dan judul.
+type reportCacheKey struct {
+	gen        int
+	width      int
+	theme      string
+	noColor    bool
+	ascii      bool
+	hideSeason bool
+	title      string
 }
 
 // Model adalah root Bubble Tea.
@@ -148,6 +168,36 @@ type Model struct {
 	statsSysPrevAt    time.Time
 	statsProcBaseline bool
 	statsSysBaseline  bool
+	// Cache sidebarLines: frame spinner/ketikan tidak me-render ulang
+	// sidebar bila kunci (ukuran, tema, keadaan tab, log, statistik
+	// sysinfo, TTL) tidak berubah.
+	sideCache []string
+	sideKey   sidebarCacheKey
+	sideOK    bool
+}
+
+// sidebarCacheKey adalah identitas cache sidebarLines.
+type sidebarCacheKey struct {
+	width, height int
+	theme         string
+	noColor       bool
+	ascii         bool
+	profile       market.Market
+	active        int
+	tabsHash      uint64
+	logHash       uint64
+	activeAge     time.Duration
+	activeSource  string
+	activeAdj     bool
+	activeLoading bool
+	activeReady   bool
+	activeErr     bool
+	stale         bool
+	ttl           time.Duration
+	ttlCrypto     time.Duration
+	ttlIDX        time.Duration
+	ttlUS         time.Duration
+	stats         sysStats
 }
 
 const (
@@ -1069,6 +1119,7 @@ func (m *Model) refresh() tea.Cmd {
 	m.addLog("refresh " + t.sym.String())
 	if m.loader == nil {
 		t.rep = report.Dummy(t.sym, m.now())
+		t.repGen++
 		t.rep.CacheAge = 0
 		return m.setFlash("laporan "+t.sym.String()+" diperbarui (dummy)", false)
 	}
@@ -1373,7 +1424,9 @@ func (m *Model) mainView(w, bodyH int) string {
 	if m.focus == focusReport {
 		mainBorder = m.theme.BorderFocus
 	}
-	left := drawBox("laporan · "+reportTitle(t.sym), m.reportWindow(mainW-4, bodyH-2),
+	// Garis atas kotak hanya simbol singkat; nama lengkap panjang
+	// tetap tampil sebagai baris pertama isi laporan.
+	left := drawBox("laporan · "+t.sym.String(), m.reportWindow(mainW-4, bodyH-2),
 		mainW, bodyH, mainBorder, m.theme.Accent.Bold(true), m.theme.ASCII)
 	if sideW == 0 {
 		return left
@@ -1386,14 +1439,7 @@ func (m *Model) mainView(w, bodyH int) string {
 	right := drawBox("simbol · cache", m.sidebarLines(sideW-4, bodyH-2),
 		sideW, bodyH, sideBorder, m.theme.Muted, m.theme.ASCII)
 
-	ll := strings.Split(left, "\n")
-	rr := strings.Split(right, "\n")
-	for i := range ll {
-		if i < len(rr) {
-			ll[i] += " " + rr[i]
-		}
-	}
-	return strings.Join(ll, "\n")
+	return joinSideBySide(left, right)
 }
 
 // panes menghitung lebar pane kiri/kanan. Sidebar otomatis hilang di layar
@@ -1416,17 +1462,7 @@ func (m *Model) reportWindow(width, height int) []string {
 	if !t.ready {
 		return m.loadingLines(width)
 	}
-	lines := render.Lines(t.rep, render.Options{
-		Width:           width,
-		Styles:          m.theme.Report,
-		ASCII:           m.theme.ASCII,
-		HideSeasonGraph: m.sidebarShown(),
-		Title:           reportTitle(t.sym),
-		// Sumber/cache/adjusted sudah ada di status bar bawah dan
-		// blok CACHE sidebar, jadi item itu saja yang dibuang dari
-		// baris meta atas; profil dan asof tetap tampil.
-		HideDupMeta: true,
-	})
+	lines := m.cachedReportLines(t, width)
 	maxScroll := len(lines) - height
 	if maxScroll < 0 {
 		maxScroll = 0
@@ -1490,14 +1526,37 @@ func (m *Model) reportLines() []string {
 		return nil
 	}
 	_, _, mainW, _ := m.metrics()
-	return render.Lines(t.rep, render.Options{
-		Width:           mainW - 4,
+	return m.cachedReportLines(t, mainW-4)
+}
+
+// cachedReportLines mengembalikan render.Lines laporan tab, memakai
+// cache per tab bila kunci sama persis (generasi rep, lebar, tema,
+// sidebar tampil, judul). Sumber/cache/adjusted sudah ada di status
+// bar bawah dan blok CACHE sidebar, jadi HideDupMeta selalu true di
+// jalur TUI; profil dan asof tetap tampil.
+func (m *Model) cachedReportLines(t *tab, width int) []string {
+	key := reportCacheKey{
+		gen:        t.repGen,
+		width:      width,
+		theme:      m.theme.Name,
+		noColor:    m.theme.NoColor,
+		ascii:      m.theme.ASCII,
+		hideSeason: m.sidebarShown(),
+		title:      reportTitle(t.sym),
+	}
+	if t.linesOK && t.linesKey == key {
+		return t.lines
+	}
+	lines := render.Lines(t.rep, render.Options{
+		Width:           width,
 		Styles:          m.theme.Report,
 		ASCII:           m.theme.ASCII,
-		HideSeasonGraph: m.sidebarShown(),
+		HideSeasonGraph: key.hideSeason,
 		HideDupMeta:     true,
-		Title:           reportTitle(t.sym),
+		Title:           key.title,
 	})
+	t.lines, t.linesKey, t.linesOK = lines, key, true
+	return lines
 }
 
 // sidebarShown true kalau sidebar benar-benar tampil pada ukuran layar
@@ -1517,6 +1576,104 @@ func (m *Model) metrics() (w, bodyH, mainW, sideW int) {
 }
 
 func (m *Model) sidebarLines(width, height int) []string {
+	key := m.sidebarCacheKeyFor(width, height)
+	if m.sideOK && m.sideKey == key {
+		return m.sideCache
+	}
+	lines := m.buildSidebarLines(width, height)
+	m.sideCache, m.sideKey, m.sideOK = lines, key, true
+	return lines
+}
+
+// sidebarCacheKeyFor menyusun kunci cache dari semua input
+// sidebarContent+sysInfoLines: ukuran, tema, profil/tab aktif,
+// keadaan semua tab profil (fingerprint), log, statistik sysinfo,
+// TTL, dan skalar tab aktif (umur/sumber/adjusted/stale).
+func (m *Model) sidebarCacheKeyFor(width, height int) sidebarCacheKey {
+	key := sidebarCacheKey{
+		width: width, height: height,
+		theme: m.theme.Name, noColor: m.theme.NoColor, ascii: m.theme.ASCII,
+		profile:   m.profile,
+		active:    m.active,
+		tabsHash:  m.tabsFingerprint(),
+		logHash:   logFingerprint(m.log),
+		ttl:       m.cacheTTL,
+		ttlCrypto: m.cacheTTLs[market.Crypto],
+		ttlIDX:    m.cacheTTLs[market.IDX],
+		ttlUS:     m.cacheTTLs[market.US],
+		stats:     m.stats,
+	}
+	if t := m.activeTab(); t != nil {
+		key.activeAge = t.rep.CacheAge
+		key.activeSource = t.rep.Source
+		key.activeAdj = t.rep.Adjusted
+		key.activeLoading = t.loading
+		key.activeReady = t.ready
+		key.activeErr = t.err != nil
+		key.stale = m.isStale(t)
+	}
+	return key
+}
+
+// Fingerprint FNV-1a manual tanpa alokasi: cukup untuk membedakan
+// keadaan tab/log antar-frame; perubahan isi rep produksi selalu
+// menaikkan repGen.
+func mixHash(h *uint64, v uint64) {
+	for i := 0; i < 8; i++ {
+		*h ^= (v >> (8 * i)) & 0xff
+		*h *= 1099511628211
+	}
+}
+
+func mixHashStr(h *uint64, s string) {
+	for i := 0; i < len(s); i++ {
+		*h ^= uint64(s[i])
+		*h *= 1099511628211
+	}
+	*h ^= 0xff
+	*h *= 1099511628211
+}
+
+func mixHashBool(h *uint64, b bool) {
+	if b {
+		*h ^= 1
+	}
+	*h *= 1099511628211
+}
+
+func (m *Model) tabsFingerprint() uint64 {
+	h := uint64(1469598103934665603)
+	for _, i := range m.profileTabs() {
+		t := &m.tabs[i]
+		mixHashStr(&h, t.sym.Native)
+		mixHash(&h, uint64(t.repGen))
+		mixHashBool(&h, t.loading)
+		mixHashBool(&h, t.ready)
+		mixHashBool(&h, t.err != nil)
+		if t.rep.Chart != nil {
+			pts := t.rep.Chart.Points
+			mixHash(&h, uint64(len(pts)))
+			if len(pts) > 0 {
+				mixHash(&h, math.Float64bits(pts[0].Close))
+				mixHash(&h, math.Float64bits(pts[len(pts)-1].Close))
+			}
+		} else {
+			mixHash(&h, ^uint64(0))
+		}
+	}
+	return h
+}
+
+func logFingerprint(log []string) uint64 {
+	h := uint64(1469598103934665603)
+	mixHash(&h, uint64(len(log)))
+	for _, l := range log {
+		mixHashStr(&h, l)
+	}
+	return h
+}
+
+func (m *Model) buildSidebarLines(width, height int) []string {
 	out := m.sidebarContent(width)
 
 	credit := "AKa Project™"

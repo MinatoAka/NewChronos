@@ -195,9 +195,10 @@ func TestReportTitleFullName(t *testing.T) {
 	if got := ansi.StringWidth(head); got > 100 {
 		t.Errorf("header melebar: %d > 100", got)
 	}
-	// Judul kotak laporan & baris judul pertama isi laporan nama lengkap.
-	if view := m.View(); !strings.Contains(view, "laporan · Bank BCA (BBCA)") {
-		t.Errorf("judul kotak laporan harus nama lengkap:\n%s", view)
+	// Garis atas kotak laporan hanya simbol singkat; baris judul
+	// pertama isi laporan tetap nama lengkap (dicek di bawah).
+	if view := m.View(); !strings.Contains(view, "laporan · BBCA") || strings.Contains(view, "laporan · Bank BCA") {
+		t.Errorf("judul kotak laporan harus simbol singkat:\n%s", view)
 	}
 	tab := m.activeTab()
 	tab.ready, tab.loading = true, false

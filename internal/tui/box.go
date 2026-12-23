@@ -51,21 +51,34 @@ func drawBox(title string, body []string, width, height int, border, titleStyle 
 	if ascii {
 		tail = ">"
 	}
+	vtStyled := border.Render(vt)
+	padded := innerW-usable > 0
 	for i := 0; i < innerH; i++ {
 		line := ""
 		if i < len(body) {
 			line = body[i]
 		}
-		line = ansi.Truncate(line, usable, tail)
-		gap := usable - ansi.StringWidth(line)
+		// Satu scan lebar untuk baris yang muat; Truncate hanya
+		// bila perlu (hasilnya identik dengan pola lama).
+		lw := ansi.StringWidth(line)
+		if lw > usable {
+			line = ansi.Truncate(line, usable, tail)
+			lw = ansi.StringWidth(line)
+		}
+		gap := usable - lw
 		if gap < 0 {
 			gap = 0
 		}
-		content := line + strings.Repeat(" ", gap)
-		if innerW-usable > 0 {
-			content = " " + content + " "
+		b.WriteString(vtStyled)
+		if padded {
+			b.WriteByte(' ')
 		}
-		b.WriteString(border.Render(vt) + content + border.Render(vt))
+		b.WriteString(line)
+		writeSpaces(&b, gap)
+		if padded {
+			b.WriteByte(' ')
+		}
+		b.WriteString(vtStyled)
 		if i < innerH-1 {
 			b.WriteString("\n")
 		}
@@ -129,10 +142,63 @@ func truncate(s string, width int) string {
 	return ansi.Truncate(s, width, "…")
 }
 
+// spaces adalah padding siap pakai untuk mengisi sisa lebar baris
+// tanpa alokasi strings.Repeat per baris.
+var spaces = strings.Repeat(" ", 256)
+
+func writeSpaces(b *strings.Builder, n int) {
+	for n > 0 {
+		if n <= len(spaces) {
+			b.WriteString(spaces[:n])
+			return
+		}
+		b.WriteString(spaces)
+		n -= len(spaces)
+	}
+}
+
 func padRight(s string, width int) string {
 	gap := width - ansi.StringWidth(s)
 	if gap <= 0 {
 		return s
 	}
+	if gap <= len(spaces) {
+		return s + spaces[:gap]
+	}
 	return s + strings.Repeat(" ", gap)
+}
+
+// joinSideBySide menggabungkan dua blok multi-baris sejajar:
+// baris kanan ditambah sesudah satu spasi dari baris kiri pada
+// indeks yang sama. Semantik sama dengan Split+Join lama tanpa
+// mengalokasikan slice baris.
+func joinSideBySide(left, right string) string {
+	if left == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(left) + len(right) + 8)
+	l, r := left, right
+	rDone := right == ""
+	for i := 0; ; i++ {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		ll, lrest, lok := strings.Cut(l, "\n")
+		b.WriteString(ll)
+		if !rDone {
+			rl, rrest, rok := strings.Cut(r, "\n")
+			b.WriteByte(' ')
+			b.WriteString(rl)
+			r = rrest
+			if !rok {
+				rDone = true
+			}
+		}
+		l = lrest
+		if !lok {
+			break
+		}
+	}
+	return b.String()
 }
