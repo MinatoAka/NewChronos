@@ -3,7 +3,7 @@ module github.com/MinatoAka/NewChronos
 go 1.27.3
 
 require (
-	github.com/MinatoAka/chronos-calc/v2 v2.2.0
+	github.com/MinatoAka/chronos-calc/v2 v2.2.1
 	github.com/MinatoAka/myhttp v1.2.0
 	github.com/MinatoAka/myhttp/browser v0.1.1
 	github.com/charmbracelet/bubbles v1.0.1
