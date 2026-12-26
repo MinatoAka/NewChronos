@@ -109,15 +109,15 @@ NewChronos/
 ├── cmd/newchronos/       # Entrypoint CLI dan pemilihan mode output
 ├── internal/
 │   ├── cache/            # cache.json, TTL, pruning, dan mode stale
-│   ├── config/           # Loading, merge, dan validasi config.json
+│   ├── config/           # Loading, merge, save, dan validasi config.json
 │   ├── job/              # Penggabungan sumber/cache menjadi report
 │   ├── keymap/           # Definisi dan validasi keybind TUI
 │   ├── market/           # Parsing simbol dan profil pasar
-│   ├── render/           # Renderer plain, CSV, grafik, dan sparkline
+│   ├── render/           # Renderer per modul (indikator, S&R, seasonality, chart), CSV, sparkline
 │   ├── report/           # Model laporan dan formatting
 │   ├── source/           # Adapter data Indodax dan Yahoo universal
 │   ├── technical/        # SMA, EMA, cross, S&R, dan seasonality
-│   ├── tui/              # Antarmuka Bubble Tea
+│   ├── tui/              # Antarmuka Bubble Tea (app, views, sidebar, keys, tabs, prompts)
 │   └── version/          # Versi rilis aplikasi
 ├── docs/                 # Panduan, konfigurasi, dan contoh output
 ├── .github/              # Workflow CI, template issue/PR, CODEOWNERS, funding
