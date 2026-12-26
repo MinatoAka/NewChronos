@@ -53,15 +53,15 @@ type ThemeInfo struct {
 var themeRegistry = []themeSpec{
 	{
 		Name: "dark", Label: "Tokyo Night", Dark: true,
-		Accent: "#7AA2F7", Muted: "#6B7280", Text: "#C0CAF5",
+		Accent: "#7AA2F7", Muted: "#898E99", Text: "#C0CAF5",
 		Border: "#2A2F3A", Focus: "#7AA2F7", TabBg: "#24283B",
 		Up: "#9ECE6A", Down: "#F7768E", Warn: "#E0AF68", StatusBg: "#1F2335",
 	},
 	{
 		Name: "light", Label: "Light", Dark: false,
-		Accent: "#2F6FEB", Muted: "#6B7280", Text: "#1F2430",
-		Border: "#C9D1DC", Focus: "#2F6FEB", TabBg: "#DCE7FF",
-		Up: "#0E9F6E", Down: "#D64545", Warn: "#B45309", StatusBg: "#E9EEF6",
+		Accent: "#2A64D4", Muted: "#626976", Text: "#1F2430",
+		Border: "#C9D1DC", Focus: "#2A64D4", TabBg: "#DCE7FF",
+		Up: "#0B7954", Down: "#BC3D3D", Warn: "#AD5009", StatusBg: "#E9EEF6",
 	},
 	{
 		Name: "catppuccin", Label: "Catppuccin Mocha", Dark: true,
@@ -71,33 +71,33 @@ var themeRegistry = []themeSpec{
 	},
 	{
 		Name: "gruvbox", Label: "Gruvbox Dark", Dark: true,
-		Accent: "#83A598", Muted: "#928374", Text: "#EBDBB2",
+		Accent: "#83A598", Muted: "#9D8F82", Text: "#EBDBB2",
 		Border: "#3C3836", Focus: "#FABD2F", TabBg: "#3C3836",
-		Up: "#B8BB26", Down: "#FB4934", Warn: "#FABD2F", StatusBg: "#282828",
+		Up: "#B8BB26", Down: "#FB5844", Warn: "#FABD2F", StatusBg: "#282828",
 	},
 	{
 		Name: "nord", Label: "Nord", Dark: true,
-		Accent: "#88C0D0", Muted: "#7B88A1", Text: "#D8DEE9",
+		Accent: "#88C0D0", Muted: "#95A0B4", Text: "#D8DEE9",
 		Border: "#3B4252", Focus: "#88C0D0", TabBg: "#3B4252",
-		Up: "#A3BE8C", Down: "#BF616A", Warn: "#EBCB8B", StatusBg: "#2E3440",
+		Up: "#A3BE8C", Down: "#D18D94", Warn: "#EBCB8B", StatusBg: "#2E3440",
 	},
 	{
 		Name: "dracula", Label: "Dracula", Dark: true,
-		Accent: "#BD93F9", Muted: "#6272A4", Text: "#F8F8F2",
+		Accent: "#BD93F9", Muted: "#8894BA", Text: "#F8F8F2",
 		Border: "#44475A", Focus: "#8BE9FD", TabBg: "#44475A",
 		Up: "#50FA7B", Down: "#FF5555", Warn: "#F1FA8C", StatusBg: "#282A36",
 	},
 	{
 		Name: "onedark", Label: "One Dark", Dark: true,
-		Accent: "#61AFEF", Muted: "#5C6370", Text: "#ABB2BF",
+		Accent: "#61AFEF", Muted: "#8A8F98", Text: "#ABB2BF",
 		Border: "#3E4451", Focus: "#61AFEF", TabBg: "#2C313A",
 		Up: "#98C379", Down: "#E06C75", Warn: "#E5C07B", StatusBg: "#21252B",
 	},
 	{
 		Name: "solarized", Label: "Solarized Dark", Dark: true,
-		Accent: "#268BD2", Muted: "#586E75", Text: "#839496",
+		Accent: "#3C97D7", Muted: "#7A8C93", Text: "#839496",
 		Border: "#073642", Focus: "#2AA198", TabBg: "#073642",
-		Up: "#859900", Down: "#DC322F", Warn: "#B58900", StatusBg: "#002B36",
+		Up: "#859900", Down: "#E56765", Warn: "#B58900", StatusBg: "#002B36",
 	},
 	{
 		Name: "github", Label: "GitHub Light", Dark: false,
