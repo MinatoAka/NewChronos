@@ -312,44 +312,6 @@ func (m *Model) newTab(sym market.Symbol) tab {
 	return t
 }
 
-// profileLabel adalah nama tab profil untuk satu pasar. Nama tampilnya
-// Crypto/IDX/US mengikuti pasternya; kunci profil internal di config
-// untuk IDX tetap "stock" supaya config lama tidak rusak.
-func profileLabel(mkt market.Market) string {
-	switch mkt {
-	case market.IDX:
-		return "IDX"
-	case market.US:
-		return "US"
-	default:
-		return "Crypto"
-	}
-}
-
-// defaultProfileName adalah nama profil config bawaan untuk satu pasar.
-func defaultProfileName(mkt market.Market) string {
-	switch mkt {
-	case market.IDX:
-		return "stock"
-	case market.US:
-		return "us"
-	default:
-		return "crypto"
-	}
-}
-
-// nextProfile berputar Crypto -> IDX -> US -> Crypto.
-func nextProfile(mkt market.Market) market.Market {
-	switch mkt {
-	case market.Crypto:
-		return market.IDX
-	case market.IDX:
-		return market.US
-	default:
-		return market.Crypto
-	}
-}
-
 // profileTabs mengembalikan indeks global tab-tab di profil aktif.
 func (m *Model) profileTabs() []int {
 	var out []int
@@ -1618,29 +1580,6 @@ func (m *Model) sidebarCacheKeyFor(width, height int) sidebarCacheKey {
 // Fingerprint FNV-1a manual tanpa alokasi: cukup untuk membedakan
 // keadaan tab/log antar-frame; perubahan isi rep produksi selalu
 // menaikkan repGen.
-func mixHash(h *uint64, v uint64) {
-	for i := 0; i < 8; i++ {
-		*h ^= (v >> (8 * i)) & 0xff
-		*h *= 1099511628211
-	}
-}
-
-func mixHashStr(h *uint64, s string) {
-	for i := 0; i < len(s); i++ {
-		*h ^= uint64(s[i])
-		*h *= 1099511628211
-	}
-	*h ^= 0xff
-	*h *= 1099511628211
-}
-
-func mixHashBool(h *uint64, b bool) {
-	if b {
-		*h ^= 1
-	}
-	*h *= 1099511628211
-}
-
 func (m *Model) tabsFingerprint() uint64 {
 	h := uint64(1469598103934665603)
 	for _, i := range m.profileTabs() {
@@ -1660,15 +1599,6 @@ func (m *Model) tabsFingerprint() uint64 {
 		} else {
 			mixHash(&h, ^uint64(0))
 		}
-	}
-	return h
-}
-
-func logFingerprint(log []string) uint64 {
-	h := uint64(1469598103934665603)
-	mixHash(&h, uint64(len(log)))
-	for _, l := range log {
-		mixHashStr(&h, l)
 	}
 	return h
 }
@@ -1928,23 +1858,6 @@ func (m *Model) helpView(areaW, areaH int) string {
 		lines = lines[:maxH]
 	}
 	return drawBox("bantuan", lines, inner+2, len(lines)+2, m.theme.BorderFocus, m.theme.Accent.Bold(true), m.theme.ASCII)
-}
-
-func onOff(v bool) string {
-	if v {
-		return "on"
-	}
-	return "off"
-}
-
-func clampInt(v, lo, hi int) int {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
 }
 
 // Compile-time guard: Model memenuhi tea.Model.
