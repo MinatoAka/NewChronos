@@ -1,6 +1,3 @@
-// Package tui adalah shell Bubble Tea: tab simbol, sidebar, command palette,
-// bantuan, dan status bar. Isi laporan dirender oleh package render supaya
-// mode TUI dan --plain memakai teks yang sama.
 package tui
 
 import (
@@ -310,7 +307,6 @@ func (m *Model) tabSymbolsFor(mkt market.Market) []string {
 	}
 	return out
 }
-func (m *Model) tabSymbols() []string { return m.tabSymbolsFor(m.market) }
 
 // syncProfileSymbols menyelaraskan ingatan daftar tersimpan satu profil
 // dengan tab yang ada sekarang, supaya seed profil itu tidak memakai

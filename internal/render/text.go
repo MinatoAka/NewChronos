@@ -1,5 +1,3 @@
-// Package render mengubah Report menjadi teks murni (atau berwarna) yang
-// dipakai bersama oleh TUI, mode --plain, dan pratinjau.
 package render
 
 import (
@@ -125,10 +123,4 @@ func clamp(v, lo, hi int) int {
 		return hi
 	}
 	return v
-}
-func ifElse[T any](cond bool, a, b T) T {
-	if cond {
-		return a
-	}
-	return b
 }

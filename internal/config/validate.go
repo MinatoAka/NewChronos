@@ -1,4 +1,3 @@
-// Package config memuat config.json dan menyediakan default yang aman.
 package config
 
 import (

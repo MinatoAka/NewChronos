@@ -1,6 +1,3 @@
-// Package tui adalah shell Bubble Tea: tab simbol, sidebar, command palette,
-// bantuan, dan status bar. Isi laporan dirender oleh package render supaya
-// mode TUI dan --plain memakai teks yang sama.
 package tui
 
 import (

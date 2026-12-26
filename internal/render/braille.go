@@ -1,5 +1,3 @@
-// Package render mengubah Report menjadi teks murni (atau berwarna) yang
-// dipakai bersama oleh TUI, mode --plain, dan pratinjau.
 package render
 
 import "math"
