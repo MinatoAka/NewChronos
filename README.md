@@ -135,6 +135,7 @@ NewChronos/
 gofmt -l .
 go vet ./...
 go test ./...
+go test ./internal/cache -run '^$' -bench 'Benchmark(Open|Put|PutUnchanged)$' -benchtime=3x
 ```
 
 Seluruh test berjalan offline (`httptest` + cache sementara), tanpa API key
