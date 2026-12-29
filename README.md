@@ -16,7 +16,7 @@ Yahoo universal lain) dalam satu tampilan: grafik harga, SMA, EMA dan cross,
 support/resistance mingguan, serta seasonality bulanan.
 
 > [!NOTE]
-> Versi 0.2.16 mendukung kripto dengan quote **IDR** dan **USDT** melalui
+> Versi 0.2.17 mendukung kripto dengan quote **IDR** dan **USDT** melalui
 > Indodax, plus saham lokal **IDX** dan saham **US**/ticker Yahoo universal
 > melalui Yahoo Finance dengan adjusted close. Sidebar TUI juga
 > menampilkan sysinfo mini ala neofetch (OS, RAM, CPU, uptime).
@@ -139,7 +139,8 @@ go test ./internal/cache -run '^$' -bench 'Benchmark(Open|Put|PutUnchanged)$' -b
 ```
 
 Seluruh test berjalan offline (`httptest` + cache sementara), tanpa API key
-dan tanpa memanggil jaringan nyata.
+dan tanpa memanggil jaringan nyata. Suite saat ini mencakup 200 fungsi test
+(231 kasus termasuk subtest) di 11 package.
 
 ## Komunitas
 
