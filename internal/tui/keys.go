@@ -15,6 +15,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.clampScroll()
+		if m.help {
+			m.helpScrollBy(0)
+		}
 		return m, nil
 	case tea.KeyMsg:
 		if m.pal.open {
@@ -30,19 +33,40 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateThemePicker(msg)
 		}
 		if m.help {
-			if msg.String() == "esc" || msg.String() == "q" || msg.String() == "enter" || msg.String() == " " ||
-				m.keys.Has("help", msg.String()) {
+			k := msg.String()
+			switch {
+			case k == "esc" || k == "q" || k == "enter" || k == " " ||
+				m.keys.Has("help", k):
 				m.help = false
+				m.helpScroll = 0
+			case k == "j" || k == "down":
+				m.helpScrollBy(1)
+			case k == "k" || k == "up":
+				m.helpScrollBy(-1)
+			case k == "pgdown" || k == "ctrl+f":
+				m.helpScrollBy(m.helpPageSize())
+			case k == "pgup" || k == "ctrl+b":
+				m.helpScrollBy(-m.helpPageSize())
+			case k == "g" || k == "home":
+				m.helpScroll = 0
+			case k == "G" || k == "end":
+				m.helpScroll = m.helpMaxScroll()
 			}
 			return m, nil
 		}
 		return m.handleKey(msg)
 	case tea.MouseMsg:
+		delta := 0
 		switch msg.Button {
 		case tea.MouseButtonWheelUp:
-			m.scrollBy(-3)
+			delta = -3
 		case tea.MouseButtonWheelDown:
-			m.scrollBy(3)
+			delta = 3
+		}
+		if m.help {
+			m.helpScrollBy(delta)
+		} else if delta != 0 {
+			m.scrollBy(delta)
 		}
 		return m, nil
 	case statsTickMsg:
@@ -132,6 +156,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.pal.show()
 	case m.keys.Has("help", k):
 		m.help = true
+		m.helpScroll = 0
 		return m, nil
 	case m.keys.Has("profile_crypto", k):
 		return m, m.switchProfile(market.Crypto)

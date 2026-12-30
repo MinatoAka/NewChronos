@@ -121,6 +121,7 @@ type Model struct {
 	leader        bool
 	leaderSeq     int
 	help          bool
+	helpScroll    int
 	pal           palette
 	prompt        promptState
 	daysPrompt    promptState

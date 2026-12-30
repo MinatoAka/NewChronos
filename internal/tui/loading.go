@@ -152,13 +152,16 @@ func (m *Model) statusNote(t *tab) string {
 	if t.err != nil {
 		return "gagal: " + truncate(t.err.Error(), 48)
 	}
-	// Nilai adjusted memakai yes/no secara konsisten di status bar,
-	// sidebar, dan meta plain. Bentuk "no" yang pendek (dibanding
-	// "tidak") membantu note crypto muat di lebar menengah tanpa
-	// mengorbankan hint kanan status bar.
+	// Footer memakai versi pendek saat sidebar tampil karena umur cache
+	// sudah ada di blok CACHE sidebar; saat sidebar ditutup (atau
+	// tersembunyi di layar sempit) footer kembali ke versi panjang
+	// dengan umur cache.
 	adj := "adjusted no"
 	if t.rep.Adjusted {
 		adj = "adjusted yes"
+	}
+	if m.sidebarShown() {
+		return fmt.Sprintf("%s · %s", t.rep.Source, adj)
 	}
 	return fmt.Sprintf("%s · cache %s · %s", t.rep.Source, report.FormatDuration(t.rep.CacheAge), adj)
 }

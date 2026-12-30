@@ -134,6 +134,20 @@ func (m *Model) headerView(w int) string {
 	}
 	return padRight(truncate(line, w), w)
 }
+
+// minStatusHintsWidth adalah lebar minimum agar hint kanan footer
+// (help/cmd/leader) tetap terbaca tanpa mendesak isi kiri.
+const minStatusHintsWidth = 58
+
+// compactKey meringkas binding ctrl+<huruf> menjadi ^X ala footer lama;
+// binding lain dibiarkan apa adanya.
+func compactKey(k string) string {
+	if strings.HasPrefix(k, "ctrl+") && len(k) == len("ctrl+")+1 {
+		return "^" + strings.ToUpper(k[len("ctrl+"):])
+	}
+	return k
+}
+
 func (m *Model) statusView(w int) string {
 	mode := "NORMAL"
 	modeStyle := m.theme.Accent.Bold(true)
@@ -163,20 +177,23 @@ func (m *Model) statusView(w int) string {
 		left += m.theme.Muted.Render(m.statusNote(t))
 	}
 
+	// Footer kanan memakai bentuk ringkas ala versi lama (^P/^X) supaya
+	// muat di layar sempit; override keybind tetap dihormati.
 	right := ""
-	if w >= 76 {
+	if w >= minStatusHintsWidth {
 		right = m.theme.Muted.Render(fmt.Sprintf("%s help  %s cmd  %s leader ",
-			m.keys.Primary("help"), m.keys.Primary("palette"), m.keys.Primary("leader")))
+			m.keys.Primary("help"),
+			compactKey(m.keys.Primary("palette")),
+			compactKey(m.keys.Primary("leader"))))
+		if ansi.StringWidth(right) > w-9 {
+			right = ""
+		}
 	}
 
 	leftW, rightW := ansi.StringWidth(left), ansi.StringWidth(right)
 	if rightW > 0 && leftW+rightW > w {
-		// Hint kanan selalu tampil di lebar >= 76 supaya seragam antar
-		// profil. Sebelumnya hint dibuang bila sisi kiri kepanjangan —
-		// dan note crypto selalu lebih panjang dari stock ("indodax ·
-		// adjusted no" vs "yahoo · adjusted yes") — sehingga hint hilang khusus
-		// di crypto pada lebar yang sama. Sekarang sisi kirilah yang
-		// dipotong; pesannya tetap utuh lewat toast di body.
+		// Hint kanan dipertahankan; sisi kiri yang dipotong supaya
+		// perilaku footer seragam antar profil.
 		left = truncate(left, w-rightW)
 		leftW = ansi.StringWidth(left)
 	}

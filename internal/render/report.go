@@ -36,10 +36,10 @@ type Options struct {
 	// laporan tidak penuh grafik.
 	HideSeasonGraph bool
 	// HideDupMeta menyembunyikan hanya item meta yang sudah tampil di
-	// footer TUI (sumber, cache, adjusted) dari baris meta di bawah
-	// judul simbol. Profil dan asof tetap tampil supaya bagian atas
-	// laporan tidak terlalu pendek. Mode --plain tidak punya footer,
-	// jadi semua item tetap tampil di sana.
+	// TUI (sumber & adjusted di footer, cache di blok sidebar) dari baris
+	// meta di bawah judul simbol. Profil dan asof tetap tampil supaya
+	// bagian atas laporan tidak terlalu pendek. Mode --plain tidak punya
+	// footer, jadi semua item tetap tampil di sana.
 	HideDupMeta bool
 	// Title menimpa baris judul pertama laporan (default symbol).
 	// TUI memakainya untuk menampilkan nama lengkap saham di dalam

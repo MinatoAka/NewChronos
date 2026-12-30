@@ -50,6 +50,7 @@ func (m *Model) runCommand(id string) tea.Cmd {
 		return openSaweriaCmd()
 	case "help":
 		m.help = true
+		m.helpScroll = 0
 	}
 	return nil
 }

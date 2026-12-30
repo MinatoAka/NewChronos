@@ -225,10 +225,10 @@ func TestSidebarLogRowsAlignedLikeCache(t *testing.T) {
 }
 
 // TestStatusHintsUniformAcrossProfiles mengunci bug lama: hint kanan
-// status bar ("? help  ctrl+p cmd  ctrl+x leader") hilang khusus di
-// profil crypto, karena note crypto ("indodax · adjusted no") lebih
-// panjang dari stock ("yahoo · adjusted yes") sehingga hint terdesak keluar
-// di lebar 76-80 — padahal perilaku UI harus seragam antar profil.
+// status bar ("? help  ^P cmd  ^X leader") hilang khusus di profil
+// crypto, karena note crypto lebih panjang dari stock sehingga hint
+// terdesak keluar — padahal perilaku UI harus seragam antar profil.
+// Footer kini tidak memuat umur cache sehingga muat mulai 58 kolom.
 func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 	makeModel := func(mkt market.Market, source string, adjusted bool) *Model {
 		m := newTest(100, 30)
@@ -256,14 +256,28 @@ func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 	if got := models["stock"].statusNote(models["stock"].activeTab()); !strings.Contains(got, "adjusted yes") {
 		t.Errorf("note stock = %q, mau memuat 'adjusted yes'", got)
 	}
-	for _, w := range []int{76, 80, 100} {
+	// Sidebar tampil: versi pendek tanpa umur cache. Sidebar ditutup:
+	// versi panjang dengan umur cache.
+	closed := makeModel(market.Crypto, "indodax", false)
+	closed.sidebar = false
+	if got := closed.statusNote(closed.activeTab()); !strings.Contains(got, "cache 3m") {
+		t.Errorf("footer tanpa sidebar = %q, mau memuat 'cache 3m'", got)
+	}
+	closedView := ansi.Strip(closed.statusView(70))
+	if !strings.Contains(closedView, "cache 3m") || !strings.Contains(closedView, "^P cmd") {
+		t.Errorf("footer lebar 70 tanpa sidebar = %q, mau memuat cache dan hint", strings.TrimSpace(closedView))
+	}
+	for _, w := range []int{58, 60, 76, 80, 100} {
 		for name, m := range models {
 			view := m.statusView(w)
 			got := ansi.Strip(view)
-			for _, hint := range []string{"? help", "ctrl+p cmd", "ctrl+x leader"} {
+			for _, hint := range []string{"? help", "^P cmd", "^X leader"} {
 				if !strings.Contains(got, hint) {
 					t.Errorf("lebar %d profil %s: hint %q hilang dari status bar: %q", w, name, hint, strings.TrimSpace(got))
 				}
+			}
+			if strings.Contains(got, "cache ") {
+				t.Errorf("lebar %d profil %s: footer masih memuat laporan cache: %q", w, name, strings.TrimSpace(got))
 			}
 			if width := ansi.StringWidth(view); width != w {
 				t.Errorf("lebar %d profil %s: status bar = %d kolom", w, name, width)
@@ -342,6 +356,46 @@ func TestScrollClamped(t *testing.T) {
 	m.Update(runes("g"))
 	if tab.scroll != 0 {
 		t.Errorf("g harus ke atas, scroll=%d", tab.scroll)
+	}
+}
+
+func TestHelpScrollsAndWraps(t *testing.T) {
+	m := newTest(60, 10)
+	m.Update(runes("?"))
+	if !m.help {
+		t.Fatal("? harus membuka bantuan")
+	}
+	if got := strings.Count(m.View(), "\n") + 1; got != 10 {
+		t.Errorf("view bantuan = %d baris, mau 10", got)
+	}
+	inner := helpInnerWidth(60)
+	for _, ln := range m.helpLines(inner) {
+		if w := ansi.StringWidth(ln); w > inner {
+			t.Errorf("baris bantuan selebar %d > %d: %q", w, inner, ansi.Strip(ln))
+		}
+	}
+	m.Update(runes("j"))
+	if m.helpScroll != 1 {
+		t.Errorf("j harus scroll 1 baris, dapat %d", m.helpScroll)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	if m.helpScroll <= 1 {
+		t.Errorf("pgdn harus scroll satu layar, dapat %d", m.helpScroll)
+	}
+	m.Update(runes("G"))
+	if m.helpScroll != m.helpMaxScroll() || m.helpScroll == 0 {
+		t.Errorf("G harus ke bawah (%d), max=%d", m.helpScroll, m.helpMaxScroll())
+	}
+	if got := ansi.Strip(m.View()); !strings.Contains(got, "esc tutup") {
+		t.Errorf("halaman akhir bantuan tidak memuat footer:\n%s", got)
+	}
+	m.Update(runes("g"))
+	if m.helpScroll != 0 {
+		t.Errorf("g harus ke atas, dapat %d", m.helpScroll)
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.help || m.helpScroll != 0 {
+		t.Errorf("esc harus menutup bantuan (help=%v scroll=%d)", m.help, m.helpScroll)
 	}
 }
 
