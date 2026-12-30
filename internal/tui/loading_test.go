@@ -88,11 +88,11 @@ func TestLoadAppliesReport(t *testing.T) {
 		t.Error("force harus diteruskan ke loader")
 	}
 	note := m.statusNote(tab)
-	if !strings.Contains(note, "crypto 20/50/200") {
-		t.Errorf("status bar harus menyebut profil, dapat %q", note)
+	if !strings.Contains(note, "Crypto") {
+		t.Errorf("status bar harus menyebut profil singkat, dapat %q", note)
 	}
-	if strings.Contains(note, "indodax") {
-		t.Errorf("status bar tidak boleh menyebut sumber, dapat %q", note)
+	if strings.Contains(note, "indodax") || strings.Contains(note, "20/50/200") {
+		t.Errorf("status bar harus singkat tanpa sumber/detail, dapat %q", note)
 	}
 }
 

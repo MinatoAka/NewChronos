@@ -153,12 +153,9 @@ func (m *Model) statusNote(t *tab) string {
 		return "gagal: " + truncate(t.err.Error(), 48)
 	}
 	// Umur cache dan sumber tidak ditampilkan di footer; cache ada di
-	// blok CACHE sidebar/leader "c". Footer cukup profil dan status
-	// adjusted di semua lebar/keadaan sidebar.
-	profile := t.rep.Profile
-	if profile == "" {
-		profile = profileLabel(m.profile)
-	}
+	// blok CACHE sidebar/leader "c". Footer cukup label profil singkat
+	// (Crypto/IDX/US) dan status adjusted di semua lebar/keadaan sidebar.
+	profile := profileLabel(m.profile)
 	adj := "adjusted no"
 	if t.rep.Adjusted {
 		adj = "adjusted yes"

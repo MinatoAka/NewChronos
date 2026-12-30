@@ -250,10 +250,11 @@ func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 		"stock":  makeModel(market.IDX, "yahoo", true),
 	}
 	// Kata "adjusted" tetap penuh; nilainya yes/no di semua profil.
-	// Footer memuat profil dan adjusted, bukan sumber.
+	// Footer memuat label profil singkat (Crypto/IDX/US) dan adjusted,
+	// bukan sumber atau detail periode SMA/EMA.
 	for name, want := range map[string][2]string{
-		"crypto": {"crypto 20/50/200", "adjusted no"},
-		"stock":  {"crypto 20/50/200", "adjusted yes"},
+		"crypto": {"Crypto", "adjusted no"},
+		"stock":  {"IDX", "adjusted yes"},
 	} {
 		got := models[name].statusNote(models[name].activeTab())
 		if !strings.Contains(got, want[0]) || !strings.Contains(got, want[1]) {
