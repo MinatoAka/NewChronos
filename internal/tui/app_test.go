@@ -382,9 +382,19 @@ func TestHelpScrollsAndWraps(t *testing.T) {
 		t.Errorf("view bantuan = %d baris, mau 10", got)
 	}
 	inner := helpInnerWidth(60)
-	for _, ln := range m.helpLines(inner) {
+	lines := m.helpLines(inner)
+	for _, ln := range lines {
 		if w := ansi.StringWidth(ln); w > inner {
 			t.Errorf("baris bantuan selebar %d > %d: %q", w, inner, ansi.Strip(ln))
+		}
+		if strings.Contains(ln, "…") {
+			t.Errorf("baris bantuan terpotong di lebar 60: %q", ansi.Strip(ln))
+		}
+	}
+	rendered := ansi.Strip(m.View())
+	for _, ln := range strings.Split(rendered, "\n") {
+		if w := ansi.StringWidth(ln); w > 60 {
+			t.Errorf("baris tampilan bantuan selebar %d > 60: %q", w, ln)
 		}
 	}
 	m.Update(runes("j"))

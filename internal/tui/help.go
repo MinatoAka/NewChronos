@@ -174,5 +174,5 @@ func (m *Model) helpView(areaW, areaH int) string {
 	if maxScroll > 0 {
 		title = fmt.Sprintf("bantuan · %d–%d/%d", m.helpScroll+1, end, len(lines))
 	}
-	return drawBox(title, visible, inner+2, len(visible)+2, m.theme.BorderFocus, m.theme.Accent.Bold(true), m.theme.ASCII)
+	return drawBox(title, visible, inner+4, len(visible)+2, m.theme.BorderFocus, m.theme.Accent.Bold(true), m.theme.ASCII)
 }
