@@ -72,7 +72,7 @@ func TestLoaderTabsStartLoading(t *testing.T) {
 }
 
 func TestLoadAppliesReport(t *testing.T) {
-	load := &stubLoader{rep: report.Report{Source: "indodax", Close: 150, CacheAge: 0}}
+	load := &stubLoader{rep: report.Report{Source: "indodax", Profile: "crypto 20/50/200", Close: 150, CacheAge: 0}}
 	m := loadedModel(t, load)
 
 	msg := execLoad(t, m.loadTab(0, true))
@@ -87,8 +87,12 @@ func TestLoadAppliesReport(t *testing.T) {
 	if !load.force {
 		t.Error("force harus diteruskan ke loader")
 	}
-	if !strings.Contains(m.View(), "indodax") {
-		t.Error("status bar harus menyebut sumber")
+	note := m.statusNote(tab)
+	if !strings.Contains(note, "crypto 20/50/200") {
+		t.Errorf("status bar harus menyebut profil, dapat %q", note)
+	}
+	if strings.Contains(note, "indodax") {
+		t.Errorf("status bar tidak boleh menyebut sumber, dapat %q", note)
 	}
 }
 

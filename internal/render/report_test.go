@@ -45,13 +45,14 @@ func TestLinesHideDupMeta(t *testing.T) {
 
 	hidden := Lines(rep, Options{Width: 100, HideDupMeta: true})
 	joined := strings.Join(hidden, "\n")
-	if strings.Contains(joined, "adjusted") || strings.Contains(joined, "cache 2m") {
-		t.Errorf("HideDupMeta masih menampilkan item yang sudah ada di footer:\n%s", joined)
+	if strings.Contains(joined, "adjusted") || strings.Contains(joined, "cache 2m") ||
+		strings.Contains(joined, "profil ") {
+		t.Errorf("HideDupMeta masih menampilkan item yang sudah ada di footer/sidebar:\n%s", joined)
 	}
-	// Profil dan asof bukan duplikasi footer, jadi tetap tampil supaya
+	// Sumber dan asof bukan duplikasi footer, jadi tetap tampil supaya
 	// bagian atas laporan tidak terlalu pendek.
-	if !strings.Contains(joined, "profil crypto") || !strings.Contains(joined, rep.AsOf) {
-		t.Errorf("HideDupMeta membuang profil/asof yang bukan duplikasi:\n%s", joined)
+	if !strings.Contains(joined, rep.Source) || !strings.Contains(joined, rep.AsOf) {
+		t.Errorf("HideDupMeta membuang sumber/asof yang bukan duplikasi:\n%s", joined)
 	}
 }
 

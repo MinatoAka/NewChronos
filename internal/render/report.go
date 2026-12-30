@@ -36,8 +36,8 @@ type Options struct {
 	// laporan tidak penuh grafik.
 	HideSeasonGraph bool
 	// HideDupMeta menyembunyikan hanya item meta yang sudah tampil di
-	// TUI (sumber & adjusted di footer, cache di blok sidebar) dari baris
-	// meta di bawah judul simbol. Profil dan asof tetap tampil supaya
+	// TUI (profil & adjusted di footer, cache di blok sidebar) dari baris
+	// meta di bawah judul simbol. Sumber dan asof tetap tampil supaya
 	// bagian atas laporan tidak terlalu pendek. Mode --plain tidak punya
 	// footer, jadi semua item tetap tampil di sana.
 	HideDupMeta bool
@@ -97,13 +97,9 @@ func Lines(r report.Report, o Options) []string {
 		title = o.Title
 	}
 	out = append(out, o.st(o.Styles.Title, title))
-	meta := []string{}
+	meta := []string{r.Source}
 	if !o.HideDupMeta {
-		meta = append(meta, r.Source)
-	}
-	meta = append(meta, "profil "+r.Profile)
-	if !o.HideDupMeta {
-		meta = append(meta, "cache "+report.FormatDuration(r.CacheAge))
+		meta = append(meta, "profil "+r.Profile, "cache "+report.FormatDuration(r.CacheAge))
 		if r.Adjusted {
 			meta = append(meta, "adjusted yes")
 		} else {

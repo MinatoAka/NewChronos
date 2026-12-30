@@ -15,9 +15,9 @@ import (
 
 // cachedReportLines mengembalikan render.Lines laporan tab, memakai
 // cache per tab bila kunci sama persis (generasi rep, lebar, tema,
-// sidebar tampil, judul). Sumber/cache/adjusted sudah ada di status
-// bar bawah dan blok CACHE sidebar, jadi HideDupMeta selalu true di
-// jalur TUI; profil dan asof tetap tampil.
+// sidebar tampil, judul). Profil/adjusted sudah ada di status bar bawah
+// dan cache di blok CACHE sidebar, jadi HideDupMeta selalu true di jalur
+// TUI; sumber dan asof tetap tampil.
 func (m *Model) cachedReportLines(t *tab, width int) []string {
 	key := reportCacheKey{
 		gen:        t.repGen,

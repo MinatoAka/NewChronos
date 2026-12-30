@@ -250,11 +250,22 @@ func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 		"stock":  makeModel(market.IDX, "yahoo", true),
 	}
 	// Kata "adjusted" tetap penuh; nilainya yes/no di semua profil.
-	if got := models["crypto"].statusNote(models["crypto"].activeTab()); !strings.Contains(got, "adjusted no") {
-		t.Errorf("note crypto = %q, mau memuat 'adjusted no'", got)
-	}
-	if got := models["stock"].statusNote(models["stock"].activeTab()); !strings.Contains(got, "adjusted yes") {
-		t.Errorf("note stock = %q, mau memuat 'adjusted yes'", got)
+	// Footer memuat profil dan adjusted, bukan sumber.
+	for name, want := range map[string][2]string{
+		"crypto": {"crypto 20/50/200", "adjusted no"},
+		"stock":  {"crypto 20/50/200", "adjusted yes"},
+	} {
+		got := models[name].statusNote(models[name].activeTab())
+		if !strings.Contains(got, want[0]) || !strings.Contains(got, want[1]) {
+			t.Errorf("note %s = %q, mau memuat %q dan %q", name, got, want[0], want[1])
+		}
+		src := "indodax"
+		if name == "stock" {
+			src = "yahoo"
+		}
+		if strings.Contains(got, src) {
+			t.Errorf("note %s = %q, tidak boleh memuat sumber %q", name, got, src)
+		}
 	}
 	// Footer tidak pernah memuat umur cache, baik sidebar tampil maupun
 	// ditutup; cache tetap tersedia di blok sidebar dan leader "c".
@@ -287,8 +298,8 @@ func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 }
 
 // TestReportLinesHideDupMeta memastikan hanya item meta yang dobel
-// dengan footer (sumber/cache/adjusted) yang dibuang dari baris meta
-// atas di TUI; profil tetap tampil supaya bagian atas tidak pendek.
+// dengan footer/sidebar (profil/adjusted/cache) yang dibuang dari baris
+// meta atas di TUI; sumber dan asof tetap tampil.
 func TestReportLinesHideDupMeta(t *testing.T) {
 	m := newTest(100, 30)
 	tab := m.activeTab()
@@ -300,11 +311,12 @@ func TestReportLinesHideDupMeta(t *testing.T) {
 		t.Fatalf("reportLines terlalu pendek: %v", lines)
 	}
 	joined := strings.Join(lines, "\n")
-	if strings.Contains(joined, "adjusted") || strings.Contains(joined, "cache 2m") {
-		t.Errorf("laporan TUI masih menampilkan meta yang sudah ada di footer:\n%s", joined)
+	if strings.Contains(joined, "adjusted") || strings.Contains(joined, "cache 2m") ||
+		strings.Contains(joined, "profil crypto") {
+		t.Errorf("laporan TUI masih menampilkan meta yang sudah ada di footer/sidebar:\n%s", joined)
 	}
-	if !strings.Contains(joined, "profil crypto") {
-		t.Errorf("profil bukan duplikasi footer, harus tetap tampil:\n%s", joined)
+	if !strings.Contains(joined, "dummy") {
+		t.Errorf("sumber bukan duplikasi footer, harus tetap tampil:\n%s", joined)
 	}
 }
 

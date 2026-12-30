@@ -152,14 +152,18 @@ func (m *Model) statusNote(t *tab) string {
 	if t.err != nil {
 		return "gagal: " + truncate(t.err.Error(), 48)
 	}
-	// Umur cache tidak ditampilkan di footer; ia ada di blok CACHE
-	// sidebar dan perintah leader "c". Footer cukup sumber dan status
+	// Umur cache dan sumber tidak ditampilkan di footer; cache ada di
+	// blok CACHE sidebar/leader "c". Footer cukup profil dan status
 	// adjusted di semua lebar/keadaan sidebar.
+	profile := t.rep.Profile
+	if profile == "" {
+		profile = profileLabel(m.profile)
+	}
 	adj := "adjusted no"
 	if t.rep.Adjusted {
 		adj = "adjusted yes"
 	}
-	return fmt.Sprintf("%s · %s", t.rep.Source, adj)
+	return fmt.Sprintf("%s · %s", profile, adj)
 }
 
 // cacheInfo adalah isi perintah leader "c" (status cache tab aktif).
