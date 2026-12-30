@@ -41,7 +41,7 @@ body:
     attributes:
       label: Versi
       description: Commit yang dijalankan (pengguna umumnya memakai clone `main` terbaru).
-      placeholder: "newchronos 0.2.17 @ c32278f"
+      placeholder: "newchronos 0.2.18 @ c668af3"
   - type: dropdown
     id: platform
     attributes:
