@@ -152,18 +152,14 @@ func (m *Model) statusNote(t *tab) string {
 	if t.err != nil {
 		return "gagal: " + truncate(t.err.Error(), 48)
 	}
-	// Footer memakai versi pendek saat sidebar tampil karena umur cache
-	// sudah ada di blok CACHE sidebar; saat sidebar ditutup (atau
-	// tersembunyi di layar sempit) footer kembali ke versi panjang
-	// dengan umur cache.
+	// Umur cache tidak ditampilkan di footer; ia ada di blok CACHE
+	// sidebar dan perintah leader "c". Footer cukup sumber dan status
+	// adjusted di semua lebar/keadaan sidebar.
 	adj := "adjusted no"
 	if t.rep.Adjusted {
 		adj = "adjusted yes"
 	}
-	if m.sidebarShown() {
-		return fmt.Sprintf("%s · %s", t.rep.Source, adj)
-	}
-	return fmt.Sprintf("%s · cache %s · %s", t.rep.Source, report.FormatDuration(t.rep.CacheAge), adj)
+	return fmt.Sprintf("%s · %s", t.rep.Source, adj)
 }
 
 // cacheInfo adalah isi perintah leader "c" (status cache tab aktif).

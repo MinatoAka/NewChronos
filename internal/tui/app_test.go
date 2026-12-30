@@ -256,16 +256,16 @@ func TestStatusHintsUniformAcrossProfiles(t *testing.T) {
 	if got := models["stock"].statusNote(models["stock"].activeTab()); !strings.Contains(got, "adjusted yes") {
 		t.Errorf("note stock = %q, mau memuat 'adjusted yes'", got)
 	}
-	// Sidebar tampil: versi pendek tanpa umur cache. Sidebar ditutup:
-	// versi panjang dengan umur cache.
+	// Footer tidak pernah memuat umur cache, baik sidebar tampil maupun
+	// ditutup; cache tetap tersedia di blok sidebar dan leader "c".
 	closed := makeModel(market.Crypto, "indodax", false)
 	closed.sidebar = false
-	if got := closed.statusNote(closed.activeTab()); !strings.Contains(got, "cache 3m") {
-		t.Errorf("footer tanpa sidebar = %q, mau memuat 'cache 3m'", got)
+	if got := closed.statusNote(closed.activeTab()); strings.Contains(got, "cache ") {
+		t.Errorf("footer tanpa sidebar masih memuat cache: %q", got)
 	}
 	closedView := ansi.Strip(closed.statusView(70))
-	if !strings.Contains(closedView, "cache 3m") || !strings.Contains(closedView, "^P cmd") {
-		t.Errorf("footer lebar 70 tanpa sidebar = %q, mau memuat cache dan hint", strings.TrimSpace(closedView))
+	if strings.Contains(closedView, "cache ") || !strings.Contains(closedView, "^P cmd") {
+		t.Errorf("footer lebar 70 tanpa sidebar = %q, mau tanpa cache dan ber-hint", strings.TrimSpace(closedView))
 	}
 	for _, w := range []int{58, 60, 76, 80, 100} {
 		for name, m := range models {
